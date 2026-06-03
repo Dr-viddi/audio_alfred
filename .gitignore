@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# Audio training/eval inputs (never commit copyrighted music)
+data/liked/*
+data/disliked/*
+!data/liked/.gitkeep
+!data/disliked/.gitkeep
+
+# Trained artifacts
+models/*
+!models/.gitkeep
+
+# Feature cache (regenerable)
+.cache/
+
+# Outputs
+predictions*.csv
+benchmark*.csv
+
+# Synthetic verification data
+data_synth/
+
+# OS
+.DS_Store
