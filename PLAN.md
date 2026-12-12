@@ -1,64 +1,94 @@
 # audio_alfred – Plan
 
-Lieblingsmusik aus **YouTube „Später ansehen"**, **Deezer-Favoriten** und **Shazam**
-in einem lokalen Ordner sammeln. Per Hand gestartet, lädt nur neu dazugekommene Songs.
+Lieblingsmusik aus **YouTube „Später ansehen"**, **Deezer-Favoriten**, **Shazam** und
+einem **Telegram-Posteingang** in einem lokalen Ordner sammeln. Per Hand gestartet,
+lädt nur neu dazugekommene Songs.
 
 ## Rahmenbedingungen (entschieden)
 
-| Thema            | Entscheidung                                                         |
-|------------------|----------------------------------------------------------------------|
-| System           | Windows                                                              |
-| YouTube-Liste    | „Später ansehen" enthält nur Musik → alles wird geladen              |
-| Qualität         | Beste verfügbare Audiospur, **keine Umwandlung** (Opus oder M4A)     |
-| Deezer & Shazam  | Songinfos von dort, Audio per **Abgleich mit YouTube Music**         |
-| Ziel             | Ein Ordner, flach: `Künstler - Titel.opus`                           |
-| Start            | Per Hand (Doppelklick auf `sync.bat`), lädt nur Neues                |
+| Thema            | Entscheidung                                                          |
+|------------------|-----------------------------------------------------------------------|
+| PC               | Windows                                                               |
+| Handy            | Android                                                               |
+| Browser          | Firefox (für die YouTube-Cookies)                                     |
+| YouTube-Liste    | „Später ansehen" enthält nur Musik → alles wird geladen               |
+| Qualität         | Beste Audiospur ohne Umwandlung (Opus ca. 160 kbps, kein Premium)     |
+| Deezer & Shazam  | Songinfos von dort, Audio per **Abgleich mit YouTube Music**          |
+| Shazam           | Laufend über Telegram teilen, ältere Shazams einmalig per CSV-Import  |
+| Ziel             | `D:\Musik`, flach: `Künstler - Titel.opus`                            |
+| Start            | Per Hand (Doppelklick auf `sync.bat`), lädt nur Neues                 |
 
 Deezer-Streams werden **nicht** entschlüsselt (Kopierschutz, §95a UrhG). Von Deezer
 kommt nur die Liste, das Audio kommt immer von YouTube.
 
+Persönliche Angaben (Deezer-User-ID, Telegram-Zugangsdaten) stehen nur in der lokalen
+`config.toml` bzw. Sitzungsdatei, beide in `.gitignore`, nie im Repo.
+
 ## Ablauf
 
 ```
- YouTube WL ──► Videos ──────────────────────────┐
- Deezer     ──► Favoriten ─┐                     ├─► Download ─► Tags ─► Musikordner
- Shazam     ──► Songs ─────┴─► Abgleich (YT Music)┘   (yt-dlp)   (mutagen)
+ YouTube WL ──► Video-IDs ───────────────────────────┐
+ Telegram   ──► Links/Text ─┬─ YouTube-Link ─────────┤
+                            └─ Deezer/Shazam/Text ─┐ │
+ Deezer     ──► Favoriten ─────────────────────────┤ ├─► Download ─► Tags ─► D:\Musik
+ Shazam-CSV ──► Songs ─────────────────────────────┴─► Abgleich (YT Music)
                                     │
                           SQLite: was ist schon da, Prüfliste, Fehler, Duplikate
 ```
 
-## Die drei Quellen
+## Die Quellen
 
 ### YouTube „Später ansehen"
 - Die offizielle API liefert die Liste nicht. Deshalb liest **yt-dlp** sie mit den
-  Cookies des eingeloggten Browsers aus (`:ytwatchlater`).
-- Auf Windows geht das nur mit **Firefox** zuverlässig. Chrome und Edge verschlüsseln
-  Cookies seit 2024 so, dass andere Programme sie nicht lesen können. Notlösung:
-  `cookies.txt` mit einer Browser-Erweiterung exportieren.
+  Firefox-Cookies aus (`--cookies-from-browser firefox`, `:ytwatchlater`).
 - Künstler und Titel kommen aus den Musikinfos von YouTube. Fehlen sie, wird der
   Videotitel zerlegt („Künstler – Titel (Official Video)").
-- Qualität: Opus mit ca. 160 kbps, mit YouTube Premium ca. 256 kbps.
 
 ### Deezer-Favoriten
-Nur die Liste (Künstler, Titel, Album, Dauer, ISRC, Cover). Der Weg wird in Phase 1 auf
-Windows getestet, in dieser Reihenfolge:
-1. Öffentliche API mit Deezer-User-ID (falls die Favoriten ohne Login sichtbar sind)
+Nur die Liste (Künstler, Titel, Album, Dauer, ISRC, Cover). Wege in dieser Reihenfolge:
+1. Öffentliche API: `api.deezer.com/user/<ID>/tracks` (ohne Login, falls das Profil das erlaubt)
 2. Eigene Deezer-API-App mit Login (falls Deezer neue Apps zulässt)
 3. Deezer-Login-Cookie aus Firefox, nur zum Lesen der eigenen Favoritenliste
 4. Notlösung: DSGVO-Datenexport von Deezer als Datei einlesen
 
+### Telegram-Posteingang (neu)
+Songs aus **jeder** App über „Teilen" an Telegram schicken: Shazam, YouTube, Deezer,
+Radio-Apps, Links von Freunden oder einfach Text wie „Künstler - Titel".
+
+**Umsetzung: privater Kanal, ausgelesen mit Telethon**
+- Du legst einen privaten Kanal an, z. B. „Alfred 🎵", und teilst Songs dorthin.
+- Bei `alfred sync` liest das Tool mit **Telethon** (Telegram-API mit deinem eigenen
+  Konto) alle Nachrichten seit der zuletzt verarbeiteten. Telegram behält den Verlauf
+  dauerhaft, also muss **nichts rund um die Uhr laufen**.
+- Einmalig: `api_id` und `api_hash` auf my.telegram.org anlegen und am PC mit Code
+  anmelden. Die Sitzungsdatei gibt vollen Zugriff auf dein Telegram-Konto. Sie bleibt
+  lokal und kommt nicht ins Repo. Das Tool liest ausschließlich diesen einen Kanal.
+
+**Warum kein klassischer Bot (vorerst):** Ein Bot bekommt Nachrichten nur, solange er
+läuft. Telegram hebt nicht abgeholte Nachrichten für Bots höchstens **24 Stunden** auf,
+danach sind sie weg. Weil der Sync nur ab und zu läuft, bräuchte ein Bot einen Rechner,
+der immer an ist (Raspberry Pi, kleiner Server). Vorteil eines Bots wäre die sofortige
+Rückmeldung („✅ erkannt: Künstler – Titel"). Das kommt als Ausbaustufe in Frage.
+
+**Was erkannt wird:**
+| Eingang                                         | Verarbeitung                                    |
+|-------------------------------------------------|-------------------------------------------------|
+| `youtube.com/watch?v=…`, `youtu.be/…`, `music.youtube.com/…` | direkt laden                        |
+| `deezer.com/track/…`, `link.deezer.com/…` (Kurzlink auflösen) | Deezer-Katalog-API (kein Login) → Abgleich |
+| `shazam.com/track/…`, `shazam.com/song/…`       | Künstler und Titel aus dem Teilen-Text bzw. der Seite → Abgleich |
+| `open.spotify.com/track/…` (Bonus)              | Titel aus den Seiten-Metadaten → Abgleich       |
+| Freier Text „Künstler - Titel"                  | direkt → Abgleich                               |
+| Nicht erkannt                                   | landet in der Prüfliste                         |
+
 ### Shazam
-Shazam hat keine offizielle Schnittstelle, und die Anmeldung im Desktop-Browser gibt es
-nicht mehr. Mögliche Wege:
-- **A) Datei-Import:** Ab und zu den Datenexport anfordern (laut Anleitungen von
-  Drittanbietern enthält er eine `SyncedShazams.csv`) und in `imports/shazam/` legen.
-  Das Tool übernimmt nur neue Einträge.
-- **B) Ohne Code:** Erkannte Songs in Shazam direkt in Deezer öffnen und dort liken.
-  Dann übernimmt der Deezer-Weg alles automatisch.
+- **Laufend:** In Shazam (Android) auf Teilen tippen → Telegram-Kanal. Das ist ein Tipp
+  pro Song, und du entscheidest bewusst, was du willst.
+- **Ältere Shazams einmalig:** Datenexport als CSV in `imports/shazam/` legen. Ob und wie
+  der Export unter Android geht, prüfen wir. Laut Anleitungen von Drittanbietern enthält
+  er eine `SyncedShazams.csv`. Falls es nicht geht, teilst du die wichtigsten Songs von
+  Hand an Telegram.
 
-Welcher Weg passt, hängt vom Handy ab (iPhone oder Android), siehe offene Fragen.
-
-## Abgleich mit YouTube Music (Deezer und Shazam)
+## Abgleich mit YouTube Music (Deezer, Shazam, Telegram-Text)
 - Suche über `ytmusicapi` (kein Login nötig), Filter „Songs". Bevorzugt werden die
   offiziellen Studio-Audiospuren der „Künstler – Topic"-Kanäle.
 - Bewertung pro Treffer: Ähnlichkeit von Künstler und Titel (`rapidfuzz`),
@@ -70,29 +100,32 @@ Welcher Weg passt, hängt vom Handy ab (iPhone oder Android), siehe offene Frage
 Tabelle `tracks`: Quelle, ID bei der Quelle, Künstler, Titel, Album, Dauer, ISRC,
 YouTube-Video-ID, Trefferbewertung, Status (`neu`, `abgeglichen`, `prüfen`, `geladen`,
 `fehlgeschlagen`, `übersprungen`), Dateipfad, Fehler, Versuche.
+Tabelle `cursor`: pro Quelle der letzte verarbeitete Stand (z. B. letzte Telegram-Nachrichten-ID).
 
 - **Nur Neues:** Was schon geladen ist, wird übersprungen.
 - **Duplikate:** gleiche Video-ID, oder gleicher normalisierter Künstler und Titel
-  (z. B. auf Deezer geliked *und* bei Shazam erkannt).
+  (z. B. auf Deezer geliked *und* per Shazam geteilt).
 - **Fehler** werden beim nächsten Lauf erneut versucht, höchstens N-mal.
 
 ## Bedienung
 ```
-alfred sync            # Listen holen, abgleichen, laden, Zusammenfassung anzeigen
+alfred sync            # alle Quellen holen, abgleichen, laden, Zusammenfassung anzeigen
 alfred sync --dry-run  # nur anzeigen, was passieren würde
 alfred review          # unsichere Treffer durchgehen
 alfred status          # Übersicht
+alfred telegram-login  # einmalige Anmeldung bei Telegram
 sync.bat               # Doppelklick unter Windows = alfred sync
 ```
-Einstellungen in `config.toml`: Musikordner, Browser, Deezer-User-ID, Shazam-Ordner,
+Einstellungen in `config.toml` (nicht im Repo, Vorlage: `config.example.toml`):
+Musikordner, Browser, Deezer-User-ID, Telegram-Kanal und -Zugangsdaten, Shazam-Ordner,
 Schwelle für sichere Treffer.
 
 ## Technik
 - Python 3.12+, Paketverwaltung mit `uv`
-- `yt-dlp` (Liste und Download), `ytmusicapi` (Suche), `mutagen` (Tags und Cover),
-  `rapidfuzz` (Vergleich), `requests`, `sqlite3`
-- Unter Windows zusätzlich nötig: **ffmpeg** und **Deno** (yt-dlp braucht inzwischen
-  eine JavaScript-Laufzeit für YouTube). Beides per `winget`.
+- `yt-dlp` (Liste und Download), `ytmusicapi` (Suche), `telethon` (Telegram),
+  `mutagen` (Tags und Cover), `rapidfuzz` (Vergleich), `requests`, `sqlite3`
+- Unter Windows zusätzlich: **ffmpeg** und **Deno** (yt-dlp braucht inzwischen eine
+  JavaScript-Laufzeit für YouTube). Beides per `winget`.
 
 ```
 audio_alfred/
@@ -104,9 +137,11 @@ audio_alfred/
 │  ├─ config.py
 │  ├─ db.py             # SQLite
 │  ├─ models.py         # Track-Datenklasse
+│  ├─ links.py          # Links/Text → Track (YouTube, Deezer, Shazam, Spotify, Text)
 │  ├─ sources/
 │  │  ├─ youtube.py     # Später ansehen
 │  │  ├─ deezer.py      # Favoriten
+│  │  ├─ telegram.py    # Kanal auslesen (Telethon)
 │  │  └─ shazam.py      # CSV-Import
 │  ├─ matcher.py        # Abgleich mit YouTube Music
 │  ├─ downloader.py     # yt-dlp, beste Audiospur, keine Umwandlung
@@ -117,24 +152,22 @@ audio_alfred/
 
 ## Entwicklung und Test
 Der Code entsteht in der Cloud-Session und wird mit Beispieldaten getestet.
-Echte Läufe gegen YouTube, Deezer und Shazam gehen nur auf dem Windows-PC (Browser-Cookies;
-YouTube sperrt Server-IPs; Deezer ist aus der Cloud nicht erreichbar). Ablauf: Code
-pushen → auf Windows `git pull` und starten → Ausgabe zurückmelden.
+Echte Läufe gegen YouTube, Deezer, Telegram und Shazam gehen nur auf dem Windows-PC
+(Browser-Cookies; YouTube sperrt Server-IPs; Deezer ist aus der Cloud nicht erreichbar).
+Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückmelden.
 
 ## Phasen
-1. **Grundgerüst und Bestandsaufnahme:** Config, DB, alle drei Quellen auslesen,
-   `alfred status` und `--dry-run`. Klärt, welcher Deezer- und Shazam-Weg funktioniert.
-2. **Download „Später ansehen":** yt-dlp mit bester Audiospur ohne Umwandlung,
-   Tags, Cover, Dateinamen, nur Neues.
-3. **Abgleich Deezer und Shazam:** Suche bei YouTube Music, Bewertung, Prüfliste.
+1. **Grundgerüst und Bestandsaufnahme:** Config, DB, Link-Erkennung, alle Quellen
+   auslesen (YouTube, Deezer, Telegram, Shazam-CSV), `alfred status` und `--dry-run`.
+2. **Download:** yt-dlp mit bester Audiospur ohne Umwandlung, Tags, Cover, Dateinamen,
+   nur Neues. Erst für alles mit YouTube-ID (Später ansehen, YouTube-Links aus Telegram).
+3. **Abgleich:** Deezer, Shazam und Telegram-Text bei YouTube Music suchen, Bewertung,
+   Prüfliste.
 4. **Feinschliff:** Duplikate, erneute Versuche, `sync.bat`, Windows-Anleitung im README.
-5. **Später, optional:** einheitliche Lautstärke (ReplayGain); bei Musikvideos aus
-   „Später ansehen" stattdessen die Studio-Audiospur laden (ohne Intro und Sketche).
+5. **Später, optional:** Telegram-Bot mit sofortiger Rückmeldung (braucht einen Rechner,
+   der immer an ist), einheitliche Lautstärke (ReplayGain), bei Musikvideos die
+   Studio-Audiospur laden.
 
-## Offene Fragen
-1. iPhone oder Android? (bestimmt den Shazam-Weg)
-2. Shazam: Datei-Import (A), Deezer-Like-Workflow (B) oder beides?
-3. In welchem Browser bist du bei YouTube eingeloggt? (Firefox empfohlen)
-4. Hast du YouTube Premium? (ca. 256 statt 160 kbps)
-5. Deezer-User-ID (Zahl in `deezer.com/profile/…`) und: Ist dein Profil öffentlich?
-6. Pfad des Musikordners (z. B. `D:\Musik`)?
+## Offene Punkte
+- Funktioniert die öffentliche Deezer-API mit deiner User-ID? (Test im Browser)
+- Gibt es unter Android einen Shazam-CSV-Export?
