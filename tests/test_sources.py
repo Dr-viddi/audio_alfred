@@ -1,0 +1,159 @@
+from datetime import UTC, datetime
+
+import pytest
+
+from audio_alfred.config import YouTubeConfig
+from audio_alfred.models import Source, Status
+from audio_alfred.resolvers import Resolver
+from audio_alfred.sources import deezer, shazam, youtube
+from audio_alfred.sources.telegram import RawMessage, tracks_from_messages
+
+from .conftest import FakeResponse
+
+# --- YouTube ------------------------------------------------------------------
+
+
+def test_youtube_entries():
+    entries = [
+        {"id": "aaaaaaaaaaa", "title": "Queen - Bohemian Rhapsody (Official Video)", "channel": "Queen Official",
+         "duration": 359.0},
+        {"id": "bbbbbbbbbbb", "title": "Blinding Lights", "channel": "The Weeknd - Topic"},
+        {"id": "ccccccccccc", "title": "[Private video]"},
+        None,
+    ]
+    tracks = youtube.tracks_from_entries(entries)
+    assert [(t.artist, t.title, t.youtube_id) for t in tracks[:2]] == [
+        ("Queen", "Bohemian Rhapsody", "aaaaaaaaaaa"),
+        ("The Weeknd", "Blinding Lights", "bbbbbbbbbbb"),
+    ]
+    assert tracks[0].duration == 359
+    assert tracks[2].status == Status.SKIPPED
+    assert len(tracks) == 3
+
+
+def test_youtube_auth_options():
+    assert youtube.ydl_auth_options(YouTubeConfig()) == {"cookiesfrombrowser": ("firefox", None, None, None)}
+    from pathlib import Path
+
+    cfg = YouTubeConfig(cookies_file=Path("c.txt"))
+    assert youtube.ydl_auth_options(cfg) == {"cookiefile": "c.txt"}
+
+
+# --- Deezer -------------------------------------------------------------------
+
+DEEZER_ITEM = {
+    "id": 3135556,
+    "title": "Harder, Better, Faster, Stronger",
+    "duration": 224,
+    "time_add": 1700000000,
+    "artist": {"name": "Daft Punk"},
+    "album": {"title": "Discovery", "cover_xl": "https://cdn/cover.jpg"},
+    "type": "track",
+}
+
+
+def test_deezer_favorites_paginates(fake_session):
+    item2 = {**DEEZER_ITEM, "id": 2, "title": "One More Time"}
+    fake_session.routes = {
+        "https://api.deezer.com/user/42/tracks?index=1": FakeResponse("p2", json_data={"data": [item2]}),
+        "https://api.deezer.com/user/42/tracks": FakeResponse(
+            "p1", json_data={"data": [DEEZER_ITEM], "next": "https://api.deezer.com/user/42/tracks?index=1"}
+        ),
+    }
+    tracks = list(deezer.fetch_favorites(fake_session, "42"))
+    assert [t.title for t in tracks] == ["Harder, Better, Faster, Stronger", "One More Time"]
+    t = tracks[0]
+    assert (t.source, t.source_id, t.deezer_id, t.artist, t.album) == (
+        Source.DEEZER, "3135556", "3135556", "Daft Punk", "Discovery"
+    )
+    assert t.added_at == datetime.fromtimestamp(1700000000, UTC)
+    assert t.cover_url == "https://cdn/cover.jpg"
+
+
+def test_deezer_error_is_raised(fake_session):
+    fake_session.routes = {
+        "https://api.deezer.com/": FakeResponse(
+            "x", json_data={"error": {"type": "OAuthException", "message": "invalid", "code": 300}}
+        )
+    }
+    with pytest.raises(deezer.DeezerError, match="OAuthException"):
+        list(deezer.fetch_favorites(fake_session, "42"))
+
+
+def test_deezer_needs_user_id(fake_session):
+    with pytest.raises(deezer.DeezerError):
+        list(deezer.fetch_favorites(fake_session, ""))
+
+
+# --- Shazam-CSV ---------------------------------------------------------------
+
+
+def test_shazam_old_myshazam_format():
+    text = (
+        "Shazam Library\n"
+        "Index,TagTime,Title,Artist,URL,TrackKey\n"
+        "1,2024-05-01,Blinding Lights,The Weeknd,https://www.shazam.com/track/509464046,509464046\n"
+        "2,2024-05-02,Haus am See,Peter Fox,https://www.shazam.com/track/1,1\n"
+    )
+    tracks = shazam.parse_csv(text)
+    assert [(t.artist, t.title) for t in tracks] == [("The Weeknd", "Blinding Lights"), ("Peter Fox", "Haus am See")]
+    assert tracks[0].source_id == "key:509464046|2024-05-01"
+    assert tracks[0].added_at == datetime(2024, 5, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("sep", [",", ";"])
+def test_shazam_other_columns_without_key(sep):
+    text = f"date{sep}title{sep}artist\n1714550400000{sep}Halo{sep}Beyoncé\n"
+    (t,) = shazam.parse_csv(text)
+    assert (t.artist, t.title) == ("Beyoncé", "Halo")
+    assert t.source_id.startswith("row:")
+    assert t.added_at == datetime(2024, 5, 1, 8, 0, tzinfo=UTC)
+
+
+def test_shazam_no_header():
+    with pytest.raises(shazam.ShazamError):
+        shazam.parse_csv("a,b\n1,2\n")
+
+
+def test_shazam_import_dir(tmp_path):
+    (tmp_path / "SyncedShazams.csv").write_text("title,artist\nHalo,Beyoncé\n", encoding="utf-8")
+    (tmp_path / "kaputt.csv").write_text("x,y\n1,2\n", encoding="utf-8")
+    tracks, errors = shazam.import_dir(tmp_path)
+    assert [t.title for t in tracks] == ["Halo"]
+    assert len(errors) == 1 and "kaputt.csv" in errors[0]
+    assert shazam.import_dir(tmp_path / "fehlt") == ([], [])
+
+
+def test_shazam_cp1252_file(tmp_path):
+    (tmp_path / "s.csv").write_bytes("title,artist\nCafé,Künstler\n".encode("cp1252"))
+    tracks, _ = shazam.import_dir(tmp_path)
+    assert (tracks[0].artist, tracks[0].title) == ("Künstler", "Café")
+
+
+# --- Telegram -----------------------------------------------------------------
+
+
+def test_telegram_messages_to_tracks(fake_session):
+    fake_session.routes = {
+        "https://www.youtube.com/oembed": FakeResponse(
+            "o", json_data={"title": "Queen - Bohemian Rhapsody (Official Video)", "author_name": "Queen Official"}
+        ),
+        "https://api.deezer.com/track/3135556": FakeResponse("d", json_data=DEEZER_ITEM),
+    }
+    date = datetime(2026, 12, 1, tzinfo=UTC)
+    msgs = [
+        RawMessage(10, date, "https://youtu.be/aaaaaaaaaaa", []),
+        RawMessage(11, date, "I used Shazam to discover Halo by Beyoncé. https://www.shazam.com/track/1/halo", []),
+        RawMessage(12, date, "https://www.deezer.com/de/track/3135556 https://youtu.be/bbbbbbbbbbb", []),
+        RawMessage(13, date, "", []),
+    ]
+    tracks = tracks_from_messages(msgs, Resolver(fake_session))
+    assert [(t.source_id, t.artist, t.title) for t in tracks] == [
+        ("10", "Queen", "Bohemian Rhapsody"),
+        ("11", "Beyoncé", "Halo"),
+        ("12", "Daft Punk", "Harder, Better, Faster, Stronger"),
+        ("12-1", "Queen", "Bohemian Rhapsody"),
+    ]
+    assert tracks[0].youtube_id == "aaaaaaaaaaa"
+    assert tracks[2].deezer_id == "3135556"
+    assert all(t.source == Source.TELEGRAM and t.added_at == date for t in tracks)

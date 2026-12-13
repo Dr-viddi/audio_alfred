@@ -1,0 +1,16 @@
+# Persönliche Einstellungen und Daten – nie ins Repo
+config.toml
+data/
+imports/
+*.session
+*.session-journal
+cookies.txt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+dist/
+build/
+*.egg-info/

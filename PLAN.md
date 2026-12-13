@@ -157,8 +157,9 @@ Echte Läufe gegen YouTube, Deezer, Telegram und Shazam gehen nur auf dem Window
 Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückmelden.
 
 ## Phasen
-1. **Grundgerüst und Bestandsaufnahme:** Config, DB, Link-Erkennung, alle Quellen
-   auslesen (YouTube, Deezer, Telegram, Shazam-CSV), `alfred status` und `--dry-run`.
+1. ✅ **Grundgerüst und Bestandsaufnahme** (Code fertig, Test auf Windows steht aus):
+   Config, DB, Link-Erkennung, alle Quellen auslesen (YouTube, Deezer, Telegram,
+   Shazam-CSV), `alfred sync`, `--dry-run`, `status`, `list`, `export`.
 2. **Download:** yt-dlp mit bester Audiospur ohne Umwandlung, Tags, Cover, Dateinamen,
    nur Neues. Erst für alles mit YouTube-ID (Später ansehen, YouTube-Links aus Telegram).
 3. **Abgleich:** Deezer, Shazam und Telegram-Text bei YouTube Music suchen, Bewertung,
@@ -169,5 +170,6 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
    Studio-Audiospur laden.
 
 ## Offene Punkte
-- Funktioniert die öffentliche Deezer-API mit deiner User-ID? (Test im Browser)
+- ✅ Die öffentliche Deezer-API liefert die Favoriten ohne Login.
 - Gibt es unter Android einen Shazam-CSV-Export?
+- Genauer Wortlaut des Shazam-Teilen-Texts unter Android (für die Erkennung).

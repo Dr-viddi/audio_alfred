@@ -1,0 +1,37 @@
+# audio_alfred – Einstellungen
+# Kopiere diese Datei nach config.toml und trage deine Werte ein.
+# config.toml ist in .gitignore und landet nie im Repo.
+
+[general]
+# Hier landen die Musikdateien. Windows-Pfade in einfachen Anführungszeichen schreiben.
+music_dir = 'D:\Musik'
+# Datenbank und Telegram-Sitzung (relativ zu dieser Datei)
+data_dir = "data"
+
+[youtube]
+enabled = true
+# Aus welchem Browser die YouTube-Cookies gelesen werden (Firefox empfohlen).
+browser = "firefox"
+# Nur nötig, wenn du mehrere Firefox-Profile hast: Profilname oder Pfad.
+# browser_profile = "default-release"
+# Alternative zu browser: eine exportierte cookies.txt
+# cookies_file = "cookies.txt"
+playlist = ":ytwatchlater"
+
+[deezer]
+enabled = true
+# Die Zahl aus deezer.com/profile/…
+user_id = ""
+
+[telegram]
+# Einrichtung siehe README (api_id/api_hash von my.telegram.org).
+enabled = false
+api_id = 0
+api_hash = ""
+# Genauer Name des privaten Kanals, @benutzername oder "me" für „Gespeicherte Nachrichten“
+channel = "Alfred 🎵"
+
+[shazam]
+enabled = true
+# CSV-Dateien aus dem Shazam-Datenexport hier ablegen.
+import_dir = "imports/shazam"
