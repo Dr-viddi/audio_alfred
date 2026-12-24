@@ -376,9 +376,9 @@ def test_cli_sync_downloads(tmp_path, youtube, monkeypatch, capsys):
 
     assert cli.main([*args, "--limit", "1"]) == 0
     out = capsys.readouterr().out
-    assert f"[1/1] A - {ID_A} … ✓ opus" in out and "1 geladen" in out
+    assert f"[1/1] A - {ID_A} … OK (opus" in out and "1 geladen" in out
 
     assert cli.main(args) == 1
     out = capsys.readouterr().out
-    assert "✗ Video unavailable" in out and "1 fehlgeschlagen" in out
+    assert "FEHLER: Video unavailable" in out and "1 fehlgeschlagen" in out
     assert [p.name for p in (tmp_path / "Musik").iterdir()] == ["Peter Fox - Haus am See.opus"]

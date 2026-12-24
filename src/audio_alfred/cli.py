@@ -91,13 +91,13 @@ def _download(cfg: Config, db: Database, args: argparse.Namespace, only: set[Sou
         open_line = False
         match e.outcome:
             case Outcome.DOWNLOADED:
-                print(f"✓ {e.path.suffix[1:]}, {e.path.stat().st_size / 1_000_000:.1f} MB")
+                print(f"OK ({e.path.suffix[1:]}, {e.path.stat().st_size / 1_000_000:.1f} MB)")
             case Outcome.EXISTS:
-                print("✓ war schon da")
+                print("OK (war schon da)")
             case Outcome.DUPLICATE:
                 print("= Duplikat, übersprungen")
             case Outcome.FAILED:
-                print(f"✗ {e.message}")
+                print(f"FEHLER: {e.message}")
 
     try:
         summary = Downloader(cfg, db).run(rows, on_event)
@@ -135,7 +135,7 @@ def _print_reports(reports: list[SourceReport], verbose: bool) -> bool:
             parts.append(r.info)
         if r.error and not r.seen:
             errors += 1
-            print(f"  {label}  ✗ Fehler: {fmt_error(r.error)}")
+            print(f"  {label}  FEHLER: {fmt_error(r.error)}")
             continue
         parts.append(f"{r.seen} gefunden")
         new = r.results.get(AddResult.NEW, 0)
@@ -148,7 +148,7 @@ def _print_reports(reports: list[SourceReport], verbose: bool) -> bool:
         print(f"  {label}  " + " · ".join(parts))
         if r.error:
             errors += 1
-            print(f"  {' ' * width}  ⚠ {fmt_error(r.error)}")
+            print(f"  {' ' * width}  Achtung: {fmt_error(r.error)}")
         for res, n in r.results.items():
             totals[res] = totals.get(res, 0) + n
 
@@ -177,10 +177,10 @@ def cmd_check(cfg: Config, args: argparse.Namespace) -> int:
     results = run_checks(cfg, make_session())
     width = max(len(r.name) for r in results)
     for r in results:
-        mark = {True: "✓", False: "✗", None: "–"}[r.ok]
-        print(f"  {mark} {r.name.ljust(width)}  " + r.message.replace("\n", "\n" + " " * (width + 6)))
+        mark = {True: "OK    ", False: "FEHLT ", None: "-     "}[r.ok]
+        print(f"  {mark} {r.name.ljust(width)}  " + r.message.replace("\n", "\n" + " " * (width + 11)))
     if any(r.ok is False for r in results):
-        print("\nBitte die Punkte mit ✗ beheben.")
+        print("\nBitte die Punkte mit FEHLT beheben. Quellen, die du nicht nutzt, kannst du ignorieren.")
         return 1
     print("\nAlles bereit. Weiter mit: uv run alfred sync --dry-run")
     return 0
@@ -233,7 +233,7 @@ def cmd_list(cfg: Config, args: argparse.Namespace) -> int:
         db.close()
     for r in rows:
         note = f"  ({r.note})" if r.note else ""
-        dup = f"  → #{r.duplicate_of}" if r.duplicate_of else ""
+        dup = f"  (wie #{r.duplicate_of})" if r.duplicate_of else ""
         print(f"#{r.id:<5} {r.source:<8} {_status_label(r.status):<13} {r.display()}{dup}{note}")
     print(f"{len(rows)} Einträge")
     return 0

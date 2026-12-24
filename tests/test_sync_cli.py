@@ -116,7 +116,7 @@ def test_cli_end_to_end(cfg_path, fake_sources, capsys, tmp_path):
 
     assert cli.main([*args, "list", "--status", "duplicate"]) == 0
     out = capsys.readouterr().out
-    assert "Queen - Bohemian Rhapsody  → #1" in out
+    assert "Queen - Bohemian Rhapsody  (wie #1)" in out
 
     target = tmp_path / "songs.csv"
     assert cli.main([*args, "export", str(target)]) == 0
