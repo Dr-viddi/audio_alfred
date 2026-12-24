@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Iterable
 
 from ..config import YouTubeConfig
@@ -18,7 +19,7 @@ class YouTubeError(Exception):
     pass
 
 
-class _YdlLogger:
+class YdlLogger:
     """Leitet yt-dlp-Meldungen in unser Logging um."""
 
     def debug(self, msg: str) -> None:
@@ -32,6 +33,13 @@ class _YdlLogger:
 
     def error(self, msg: str) -> None:
         log.debug(msg)  # Fehler kommen zusätzlich als Exception
+
+
+def error_text(e: Exception) -> str:
+    """Fehlermeldung von yt-dlp ohne „ERROR: [youtube] <ID>:“ davor."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).strip()
+    text = re.sub(r"^(?:ERROR:\s*)+", "", text)
+    return re.sub(r"^\[[\w:+-]+\]\s+[\w-]+:\s+", "", text)
 
 
 def ydl_auth_options(cfg: YouTubeConfig) -> dict:
@@ -84,10 +92,10 @@ def fetch_watch_later(cfg: YouTubeConfig) -> list[Track]:
 
     opts = {
         "quiet": True,
-        "no_warnings": False,
+        "color": "no_color",
         "skip_download": True,
         "extract_flat": "in_playlist",
-        "logger": _YdlLogger(),
+        "logger": YdlLogger(),
         **ydl_auth_options(cfg),
     }
     try:
@@ -95,7 +103,7 @@ def fetch_watch_later(cfg: YouTubeConfig) -> list[Track]:
             info = ydl.extract_info(cfg.playlist, download=False)
     except DownloadError as e:
         raise YouTubeError(
-            f"{e}\nHinweis: Bist du in {cfg.browser} bei YouTube eingeloggt? "
+            f"{error_text(e)}\nHinweis: Bist du in {cfg.browser} bei YouTube eingeloggt? "
             "Ggf. browser_profile oder cookies_file in config.toml setzen."
         ) from e
     except Exception as e:  # z. B. Cookie-Datenbank nicht gefunden

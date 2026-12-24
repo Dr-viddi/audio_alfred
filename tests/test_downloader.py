@@ -1,0 +1,384 @@
+from __future__ import annotations
+
+import http.server
+import shutil
+import subprocess
+import threading
+from functools import partial
+from pathlib import Path
+
+import mutagen
+import pytest
+
+from audio_alfred import downloader as dl
+from audio_alfred.config import Config, DownloadConfig
+from audio_alfred.db import Database
+from audio_alfred.downloader import MAX_ATTEMPTS, Downloader, FetchError, Outcome, song_info
+from audio_alfred.models import Source, Status, Track
+from audio_alfred.tagger import SongInfo, read_video_id, write_tags
+
+needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg fehlt")
+
+ID_A, ID_B, ID_C = "aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"
+
+
+# --- Songinfos ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("info", "expected"),
+    [
+        pytest.param(
+            {"title": "Blinding Lights", "channel": "The Weeknd - Topic", "artists": ["The Weeknd"],
+             "track": "Blinding Lights", "album": "After Hours", "release_year": 2020},
+            SongInfo("The Weeknd", "Blinding Lights", "After Hours", "2020"),
+            id="offizielle Audiospur",
+        ),
+        pytest.param(
+            {"title": "Peter Fox - Haus am See (offizielles Video)", "channel": "Peter Fox",
+             "artists": ["Peter Fox"], "track": "Haus am See", "album": "Stadtaffe"},
+            SongInfo("Peter Fox", "Haus am See", "Stadtaffe"),
+            id="Musikvideo bekommt das Album",
+        ),
+        pytest.param(
+            {"title": "Haus am See OFFIZIELLES VIDEO", "channel": "Musikfan99",
+             "artists": ["Peter Fox"], "track": "Haus am See"},
+            SongInfo("Peter Fox", "Haus am See"),
+            id="ohne Trenner gelten die YouTube-Angaben",
+        ),
+        pytest.param(
+            {"title": "Queen - Bohemian Rhapsody (Live Aid 1985)", "channel": "Queen",
+             "artists": ["Queen"], "track": "Bohemian Rhapsody", "album": "A Night at the Opera"},
+            SongInfo("Queen", "Bohemian Rhapsody (Live Aid 1985)"),
+            id="Live bleibt Live",
+        ),
+        pytest.param(
+            {"title": "Blinding Lights - The Weeknd", "channel": "x", "artists": ["The Weeknd"],
+             "track": "Blinding Lights"},
+            SongInfo("The Weeknd", "Blinding Lights"),
+            id="vertauscht",
+        ),
+        pytest.param(
+            {"title": "Boiler Room Berlin", "channel": "DJ X", "artists": ["Foo"], "track": "Bar"},
+            SongInfo("DJ X", "Boiler Room Berlin"),
+            id="Set mit einem erkannten Song",
+        ),
+        pytest.param({"title": "Artist - Song", "channel": "x"}, SongInfo("Artist", "Song"), id="ohne Angaben"),
+    ],
+)
+def test_song_info(info, expected):
+    assert song_info(info) == expected
+
+
+# --- echte Audiodateien ------------------------------------------------------
+
+
+def ffmpeg(*args: str) -> None:
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)
+
+
+@pytest.fixture(scope="session")
+def media(tmp_path_factory) -> Path:
+    """Kurze Töne in den Formaten, die YouTube liefert, plus ein Vorschaubild."""
+    d = tmp_path_factory.mktemp("media")
+    tone = ["-f", "lavfi", "-i", "sine=frequency=440:duration=1"]
+    ffmpeg(*tone, "-c:a", "libopus", "-metadata", "title=Videotitel", str(d / "song.webm"))
+    ffmpeg(*tone, "-c:a", "libopus", str(d / "song.opus"))
+    ffmpeg(*tone, "-c:a", "aac", str(d / "song.m4a"))
+    ffmpeg(*tone, "-c:a", "libmp3lame", str(d / "song.mp3"))
+    ffmpeg("-f", "lavfi", "-i", "color=red:size=1280x720", "-frames:v", "1", str(d / "thumb.webp"))
+    return d
+
+
+@pytest.fixture
+def server(media):
+    handler = partial(http.server.SimpleHTTPRequestHandler, directory=str(media))
+    handler.log_message = lambda *a: None
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+    srv.server_close()
+
+
+def packets(path: Path) -> str:
+    """Prüfsumme der kodierten Audiodaten – gleich heißt: nicht neu kodiert."""
+    out = subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a", "-c", "copy", "-f", "streamhash", "-"],
+        check=True, capture_output=True, text=True,
+    )
+    return out.stdout
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(("name", "suffix"), [("song.webm", ".opus"), ("song.m4a", ".m4a")])
+def test_fetch_audio_keeps_original_stream(server, media, tmp_path, name, suffix):
+    seen = []
+    path = dl.fetch_audio(f"{server}/{name}", tmp_path, {}, lambda info: seen.append(info["title"]))
+    assert path.suffix == suffix and path.parent == tmp_path
+    assert packets(path) == packets(media / name)
+    assert seen
+
+
+@needs_ffmpeg
+def test_fetch_audio_respects_accept(server, tmp_path):
+    assert dl.fetch_audio(f"{server}/song.webm", tmp_path, {}, lambda info: "nein") is None
+    assert not list(tmp_path.glob("audio*"))
+
+
+@needs_ffmpeg
+def test_fetch_audio_errors(server, tmp_path):
+    with pytest.raises(FetchError, match="404") as e:
+        dl.fetch_audio(f"{server}/fehlt.webm", tmp_path, {}, lambda info: None)
+    assert "ERROR" not in str(e.value) and "\x1b" not in str(e.value)
+
+    def reject(_info):
+        raise FetchError("Livestream")
+
+    with pytest.raises(FetchError, match="Livestream"):
+        dl.fetch_audio(f"{server}/song.webm", tmp_path, {}, reject)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("name", ["song.opus", "song.m4a", "song.mp3"])
+def test_tags_roundtrip(media, tmp_path, name):
+    path = Path(shutil.copy(media / name, tmp_path))
+    shutil.copy(media / "thumb.webp", tmp_path)
+    assert read_video_id(path) is None
+    cover = dl.make_cover(tmp_path, square=True)
+    write_tags(path, SongInfo("Die Ärzte", "Schrei nach Liebe", "Album", "1993"),
+               f"https://www.youtube.com/watch?v={ID_A}", cover)
+    assert read_video_id(path) == ID_A
+    easy = mutagen.File(path, easy=True)
+    assert (easy["artist"], easy["title"], easy["album"]) == (["Die Ärzte"], ["Schrei nach Liebe"], ["Album"])
+    streams = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height",
+         "-of", "csv=p=0", str(path)], check=True, capture_output=True, text=True).stdout
+    assert streams.strip().strip(",") == "720,720"
+
+
+# --- Ablauf mit Datenbank ----------------------------------------------------
+
+
+@pytest.fixture
+def cfg(tmp_path):
+    return Config(music_dir=tmp_path / "Musik", data_dir=tmp_path / "data", download=DownloadConfig(5))
+
+
+@pytest.fixture
+def db(cfg):
+    db = Database(cfg.db_path)
+    yield db
+    db.close()
+
+
+@pytest.fixture
+def youtube(monkeypatch, media):
+    """Ersetzt nur die Verbindung zu YouTube. Werte: Songinfos oder eine Exception."""
+    videos: dict[str, dict | Exception] = {}
+    calls: list[tuple[str, bool]] = []
+
+    def fake_fetch(url, workdir, auth, accept):
+        video_id = url.split("v=")[1]
+        calls.append((video_id, bool(auth)))
+        entry = videos[video_id]
+        if callable(entry):
+            entry = entry(bool(auth))
+        if isinstance(entry, BaseException):
+            raise entry
+        if accept(entry) is not None:
+            return None
+        shutil.copy(media / "thumb.webp", workdir / "audio.webp")
+        return Path(shutil.copy(media / "song.opus", workdir / "audio.opus"))
+
+    monkeypatch.setattr(dl, "fetch_audio", fake_fetch)
+    videos["calls"] = calls
+    return videos
+
+
+def add(db, video_id, artist="Artist", title=None):
+    db.add_track(Track(Source.YOUTUBE, video_id, artist=artist, title=title or video_id, youtube_id=video_id))
+
+
+def run(cfg, db, **kw):
+    events, sleeps = [], []
+    loader = Downloader(cfg, db, sleep=sleeps.append)
+    summary = loader.run(db.pending_downloads(MAX_ATTEMPTS, **kw), lambda e: events.append((e.outcome, e.message)))
+    return summary, events, sleeps
+
+
+@needs_ffmpeg
+def test_download_end_to_end(cfg, db, youtube):
+    add(db, ID_A, "Peter Fox", "Haus am See")
+    youtube[ID_A] = {"title": "Peter Fox - Haus am See", "artists": ["Peter Fox"], "track": "Haus am See",
+                     "album": "Stadtaffe"}
+    summary, _, sleeps = run(cfg, db)
+    target = cfg.music_dir / "Peter Fox - Haus am See.opus"
+    assert summary.get(Outcome.DOWNLOADED) == 1 and not summary.aborted
+    assert [p.name for p in cfg.music_dir.iterdir()] == [target.name]
+    assert read_video_id(target) == ID_A
+    (row,) = db.tracks()
+    assert (row.status, row.file_path, row.album) == (Status.DOWNLOADED, str(target), "Stadtaffe")
+    assert not (cfg.data_dir / "tmp").exists()
+    assert sleeps == []  # nach dem letzten Song keine Pause
+    assert run(cfg, db)[0].counts == {}  # zweiter Lauf: nichts zu tun
+    assert youtube["calls"] == [(ID_A, False)]  # ohne Anmeldung geladen
+
+
+@needs_ffmpeg
+def test_duplicate_found_with_exact_metadata(cfg, db, youtube):
+    add(db, ID_A, "Peter Fox", "Haus am See")
+    add(db, ID_B, "Musikfan99", "Haus am See HD Qualität")
+    youtube[ID_A] = {"title": "Peter Fox - Haus am See"}
+    youtube[ID_B] = {"title": "Haus am See HD Qualität", "channel": "Musikfan99", "artists": ["Peter Fox"],
+                     "track": "Haus am See"}
+    summary, _, sleeps = run(cfg, db)
+    assert summary.counts == {Outcome.DOWNLOADED: 1, Outcome.DUPLICATE: 1}
+    first, second = db.tracks()
+    assert (second.status, second.duplicate_of) == (Status.DUPLICATE, first.id)
+    assert len(sleeps) == 1 and 3 <= sleeps[0] <= 7
+
+
+@needs_ffmpeg
+def test_same_filename_different_song(cfg, db, youtube):
+    add(db, ID_A, "A", "Song?")
+    add(db, ID_B, "A", "Song (Live)")
+    youtube[ID_A] = {"title": "A - Song/x"}
+    youtube[ID_B] = {"title": "A - Song-x (Live)"}
+    run(cfg, db)
+    db.conn.execute("UPDATE tracks SET dedup_key = 'anders' WHERE youtube_id = ?", (ID_A,))
+    add(db, ID_C, "A", "Song-x")
+    youtube[ID_C] = {"title": "A - Song-x"}
+    run(cfg, db)
+    assert sorted(p.name for p in cfg.music_dir.iterdir()) == [
+        "A - Song-x (Live).opus", f"A - Song-x [{ID_C}].opus", "A - Song-x.opus"]
+
+
+@needs_ffmpeg
+def test_lost_database_does_not_download_again(cfg, db, youtube, media):
+    cfg.music_dir.mkdir()
+    ours = Path(shutil.copy(media / "song.opus", cfg.music_dir / "irgendein Name.opus"))
+    write_tags(ours, SongInfo("A", "B"), f"https://www.youtube.com/watch?v={ID_A}")
+    own = Path(shutil.copy(media / "song.mp3", cfg.music_dir / "Queen - Innuendo.mp3"))
+    before = own.read_bytes()
+    add(db, ID_A, "A", "B")
+    add(db, ID_B, "Queen", "Innuendo")
+    youtube[ID_B] = {"title": "Queen - Innuendo"}
+    summary, _, _ = run(cfg, db)
+    assert summary.counts == {Outcome.EXISTS: 2}
+    assert [r.file_path for r in db.tracks()] == [str(ours), str(own)]
+    assert own.read_bytes() == before
+    assert youtube["calls"] == [(ID_B, False)]
+    assert len(list(cfg.music_dir.iterdir())) == 2
+
+
+@needs_ffmpeg
+def test_failures_are_retried_then_given_up(cfg, db, youtube):
+    add(db, ID_A)
+    add(db, ID_B)
+    youtube[ID_A] = FetchError("Video unavailable")
+    youtube[ID_B] = {"title": "A - B"}
+    summary, events, _ = run(cfg, db)
+    assert summary.counts == {Outcome.FAILED: 1, Outcome.DOWNLOADED: 1}
+    assert (Outcome.FAILED, "Video unavailable") in events
+    for _ in range(MAX_ATTEMPTS - 1):
+        assert run(cfg, db)[0].get(Outcome.FAILED) == 1
+    assert run(cfg, db)[0].counts == {}
+    assert db.tracks(status=Status.FAILED)[0].note == "Video unavailable"
+    assert db.reset_failed() == 1
+    assert run(cfg, db)[0].get(Outcome.FAILED) == 1
+
+
+@needs_ffmpeg
+def test_stops_after_many_failures_and_new_songs_come_first(cfg, db, youtube):
+    ids = [f"{i:011d}" for i in range(8)]
+    for i in ids:
+        add(db, i)
+        youtube[i] = FetchError("kaputt")
+    summary, _, _ = run(cfg, db)
+    assert "update.bat" in summary.aborted and summary.get(Outcome.FAILED) == 5
+    assert [r.youtube_id for r in db.pending_downloads(MAX_ATTEMPTS)] == ids[5:] + ids[:5]
+
+
+@needs_ffmpeg
+def test_login_only_when_needed(cfg, db, youtube):
+    for i in (ID_A, ID_B, ID_C):
+        add(db, i)
+    youtube[ID_A] = lambda auth: {"title": "A - 1"} if auth else FetchError("Sign in to confirm your age")
+    youtube[ID_B] = lambda auth: {"title": "A - 2"} if auth else FetchError("Sign in to confirm you’re not a bot")
+    youtube[ID_C] = {"title": "A - 3"}
+    summary, _, _ = run(cfg, db)
+    assert summary.counts == {Outcome.DOWNLOADED: 3}
+    assert youtube["calls"] == [(ID_A, False), (ID_A, True), (ID_B, False), (ID_B, True), (ID_C, True)]
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("message", [
+    "HTTP Error 429: Too Many Requests",
+    "Video unavailable. This content isn't available, try again later.",
+    "Sign in to confirm you’re not a bot",
+])
+def test_blocked_stops_without_counting(cfg, db, youtube, message):
+    add(db, ID_A)
+    add(db, ID_B)
+    youtube[ID_A] = FetchError(message)
+    summary, _, _ = run(cfg, db)
+    assert summary.aborted and summary.counts == {}
+    assert [r.attempts for r in db.pending_downloads(MAX_ATTEMPTS)] == [0, 0]
+
+
+@needs_ffmpeg
+def test_livestream_and_interrupt(cfg, db, youtube):
+    add(db, ID_A)
+    youtube[ID_A] = {"title": "A - B", "is_live": True}
+    assert "Livestream" in run(cfg, db)[1][-1][1]
+    youtube[ID_A] = KeyboardInterrupt()
+    with pytest.raises(KeyboardInterrupt):
+        run(cfg, db)
+    assert not (cfg.data_dir / "tmp").exists()
+    assert list(cfg.music_dir.iterdir()) == []
+
+
+def test_missing_ffmpeg(cfg, db, monkeypatch):
+    add(db, ID_A)
+    monkeypatch.setattr(dl.shutil, "which", lambda name: None)
+    with pytest.raises(dl.SetupError, match="winget install --id Gyan.FFmpeg"):
+        run(cfg, db)
+
+
+def test_only_and_limit(db):
+    add(db, ID_A)
+    db.add_track(Track(Source.TELEGRAM, "1", youtube_id=ID_B))
+    db.add_track(Track(Source.DEEZER, "2", artist="X", title="Y"))
+    assert [r.youtube_id for r in db.pending_downloads(3, {Source.TELEGRAM})] == [ID_B]
+    assert len(db.pending_downloads(3, limit=1)) == 1
+    assert db.count_unmatched() == 1
+
+
+@needs_ffmpeg
+def test_cli_sync_downloads(tmp_path, youtube, monkeypatch, capsys):
+    from audio_alfred import cli, sync
+
+    (tmp_path / "config.toml").write_text(
+        "[general]\nmusic_dir = 'Musik'\n[deezer]\nuser_id = '42'\n[download]\npause_seconds = 0\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(sync.youtube, "fetch_watch_later", lambda _cfg: [
+        Track(Source.YOUTUBE, i, artist="A", title=i, youtube_id=i) for i in (ID_A, ID_B)])
+    monkeypatch.setattr(sync.deezer, "fetch_favorites", lambda *_: [Track(Source.DEEZER, "1", artist="X", title="Y")])
+    youtube[ID_A] = {"title": "Peter Fox - Haus am See"}
+    youtube[ID_B] = FetchError("Video unavailable")
+    args = ["-c", str(tmp_path / "config.toml"), "sync"]
+
+    assert cli.main([*args, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Ein echter Lauf würde 2 Songs laden" in out and "1 Songs brauchen noch den Abgleich" in out
+    assert not (tmp_path / "Musik").exists()
+
+    assert cli.main([*args, "--limit", "1"]) == 0
+    out = capsys.readouterr().out
+    assert f"[1/1] A - {ID_A} … ✓ opus" in out and "1 geladen" in out
+
+    assert cli.main(args) == 1
+    out = capsys.readouterr().out
+    assert "✗ Video unavailable" in out and "1 fehlgeschlagen" in out
+    assert [p.name for p in (tmp_path / "Musik").iterdir()] == ["Peter Fox - Haus am See.opus"]

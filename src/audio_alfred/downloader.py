@@ -1,0 +1,393 @@
+"""Songs mit bekannter YouTube-ID laden, taggen und in den Musikordner legen.
+
+Es wird die beste Audiospur ohne Umwandlung gespeichert (Opus oder M4A). Jeder Song wird
+zuerst in einem Arbeitsordner fertiggestellt und erst dann in den Musikordner verschoben,
+damit dort nie halbe Dateien liegen.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import random
+import re
+import shutil
+import subprocess
+import time
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from enum import StrEnum
+from pathlib import Path
+
+from mutagen import MutagenError
+
+from .config import Config
+from .db import Database, TrackRow
+from .naming import file_stem
+from .sources.youtube import error_text, ydl_auth_options
+from .tagger import AUDIO_SUFFIXES, SongInfo, read_video_id, write_tags
+from .text import (
+    fold,
+    normalize_title,
+    parse_video_title,
+    primary_artist,
+    split_artist_title,
+    strip_noise,
+    version_words,
+)
+
+log = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 3  # danach wird ein Song nur noch mit --retry-failed versucht
+MAX_CONSECUTIVE_FAILURES = 5  # dann stimmt etwas Grundsätzliches nicht
+
+# YouTube bremst uns aus: aufhören statt weiter anklopfen.
+_BLOCKED = re.compile(
+    r"not a bot|HTTP Error 429|too many requests|rate.?limited|try again later", re.IGNORECASE
+)
+# Mit den Browser-Cookies könnte es klappen.
+_NEEDS_LOGIN = re.compile(
+    r"not a bot|confirm your age|age.restricted|sign in|log ?in|private video|members.only"
+    r"|join this channel",
+    re.IGNORECASE,
+)
+
+
+class SetupError(Exception):
+    """Etwas fehlt auf dem PC (ffmpeg, Musikordner …)."""
+
+
+class Blocked(Exception):
+    """YouTube nimmt gerade keine Anfragen mehr an."""
+
+
+class FetchError(Exception):
+    """Dieser eine Song konnte nicht geladen werden."""
+
+
+class Outcome(StrEnum):
+    DOWNLOADED = "downloaded"
+    EXISTS = "exists"  # Datei lag schon im Musikordner
+    DUPLICATE = "duplicate"
+    FAILED = "failed"
+
+
+@dataclass
+class Event:
+    index: int
+    total: int
+    row: TrackRow
+    outcome: Outcome | None = None  # None = fängt gerade an
+    path: Path | None = None
+    message: str | None = None
+
+
+@dataclass
+class Summary:
+    counts: dict[Outcome, int] = field(default_factory=dict)
+    aborted: str | None = None
+
+    def add(self, outcome: Outcome) -> None:
+        self.counts[outcome] = self.counts.get(outcome, 0) + 1
+
+    def get(self, outcome: Outcome) -> int:
+        return self.counts.get(outcome, 0)
+
+
+# --- Songinfos -------------------------------------------------------------
+
+
+def is_art_track(info: dict) -> bool:
+    """Offizielle Audiospur eines Labels (Standbild mit Cover) statt Musikvideo."""
+    channel = info.get("channel") or info.get("uploader") or ""
+    return channel.endswith(" - Topic") or (info.get("description") or "").startswith(
+        "Provided to YouTube by"
+    )
+
+
+def song_info(info: dict) -> SongInfo:
+    """Künstler, Titel, Album und Jahr aus den Angaben von YouTube bestimmen.
+
+    YouTube nennt bei vielen Videos den enthaltenen Song. Diese Angabe meint aber immer die
+    Studiofassung, auch wenn das Video ein Live-Mitschnitt oder Remix ist. Deshalb gilt sie
+    nur, wenn sie zum Videotitel passt.
+    """
+    raw_title = info.get("title") or ""
+    artist, title = parse_video_title(raw_title, info.get("channel") or info.get("uploader"))
+    title = title or raw_title
+
+    meta_artist = ", ".join(info.get("artists") or []) or info.get("artist")
+    meta_title = info.get("track")
+    if not (meta_artist and meta_title):
+        return SongInfo(artist, title)
+
+    year = info.get("release_year") or (info.get("release_date") or "")[:4]
+    meta = SongInfo(meta_artist, meta_title, info.get("album"), str(year) if year else None)
+    if is_art_track(info):
+        return meta
+
+    if version_words(raw_title) - version_words(meta_title):
+        return SongInfo(artist, title)
+
+    explicit_artist, explicit_title = split_artist_title(strip_noise(raw_title))
+    if explicit_artist is None:
+        # Kein „Künstler - Titel“ im Videotitel: den Angaben glauben, wenn der Song darin vorkommt.
+        return meta if fold(meta_title) in fold(raw_title) else SongInfo(artist, title)
+
+    if normalize_title(meta_title) == normalize_title(explicit_title):
+        return SongInfo(artist, title, meta.album, meta.year)
+    if normalize_title(meta_title) == normalize_title(explicit_artist) and fold(
+        primary_artist(meta_artist)
+    ) == fold(primary_artist(explicit_title)):
+        return meta  # Videotitel war „Titel - Künstler“
+    return SongInfo(artist, title)
+
+
+# --- Musikordner -----------------------------------------------------------
+
+
+def index_untracked_files(music_dir: Path, known: set[str]) -> dict[str, Path]:
+    """Dateien im Musikordner, die die Datenbank nicht kennt, nach YouTube-ID.
+
+    Wichtig nach einem PC-Wechsel: Ist die Datenbank weg, der Musikordner aber noch da,
+    wird nichts doppelt geladen.
+    """
+    found: dict[str, Path] = {}
+    for path in music_dir.iterdir():
+        if path.suffix.lower() in AUDIO_SUFFIXES and str(path) not in known:
+            if video_id := read_video_id(path):
+                found[video_id] = path
+    return found
+
+
+def find_by_stem(music_dir: Path, stem: str) -> Path | None:
+    """Gibt es den Song unter diesem Namen schon, egal in welchem Audioformat?"""
+    for suffix in sorted(AUDIO_SUFFIXES):
+        path = music_dir / f"{stem}{suffix}"
+        if path.exists():
+            return path
+    return None
+
+
+def move_into(source: Path, target: Path) -> None:
+    """Verschieben, auch zwischen Laufwerken, ohne dass eine halbe Datei sichtbar wird."""
+    part = target.with_name(target.name + ".part")
+    try:
+        shutil.copyfile(source, part)
+        os.replace(part, target)
+    finally:
+        part.unlink(missing_ok=True)
+    source.unlink()
+
+
+# --- Laden -----------------------------------------------------------------
+
+
+class _QuietLogger:
+    """yt-dlp-Meldungen nur mit -v zeigen; Fehler kommen als Exception."""
+
+    def debug(self, msg: str) -> None:
+        log.debug(msg)
+
+    info = warning = error = debug
+
+
+def fetch_audio(url: str, workdir: Path, auth: dict, accept: Callable[[dict], str | None]) -> Path | None:
+    """Beste Audiospur und Vorschaubild nach workdir laden.
+
+    accept bekommt die Songinfos vor dem Laden. Gibt es einen Text zurück, wird nicht
+    geladen und das Ergebnis ist None.
+    """
+    from yt_dlp import YoutubeDL
+    from yt_dlp.utils import YoutubeDLError
+
+    def match_filter(info: dict, *, incomplete: bool = False) -> str | None:
+        return None if incomplete else accept(info)
+
+    opts = {
+        "quiet": True,
+        "noprogress": True,
+        "color": "no_color",
+        "logger": _QuietLogger(),
+        "format": "bestaudio/best",
+        "noplaylist": True,
+        "paths": {"home": str(workdir)},
+        "outtmpl": "audio.%(ext)s",
+        "overwrites": True,
+        "writethumbnail": True,
+        "retries": 5,
+        "socket_timeout": 30,
+        "match_filter": match_filter,
+        # „best“ = nur umpacken, nicht neu kodieren
+        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "best"}],
+        **auth,
+    }
+    try:
+        with YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+    except YoutubeDLError as e:
+        raise FetchError(error_text(e)) from e
+    # Abgelehnte Songs stehen auch in requested_downloads, aber ohne Dateipfad.
+    for download in (info or {}).get("requested_downloads") or []:
+        if filepath := download.get("filepath"):
+            return Path(filepath)
+    return None
+
+
+def make_cover(workdir: Path, square: bool) -> bytes | None:
+    """Vorschaubild als JPEG. Bei Audiospuren mit Standbild wird das Cover ausgeschnitten."""
+    images = [p for p in workdir.iterdir() if p.suffix.lower() in {".webp", ".jpg", ".jpeg", ".png"}]
+    if not images:
+        return None
+    out = workdir / "cover_out.jpg"
+    crop = ["-vf", "crop=min(iw\\,ih):min(iw\\,ih)"] if square else []
+    cmd = ["ffmpeg", "-v", "error", "-y", "-i", str(images[0]), *crop, "-frames:v", "1", "-q:v", "2", str(out)]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+        return out.read_bytes()
+    except (OSError, subprocess.SubprocessError) as e:
+        log.info("Cover nicht lesbar: %s", e)
+        return None
+
+
+def ensure_ready(music_dir: Path) -> None:
+    """Prüft vor dem ersten Song, ob ffmpeg und der Musikordner da sind."""
+    missing = [name for name in ("ffmpeg", "ffprobe") if not shutil.which(name)]
+    if missing:
+        raise SetupError(
+            f"{' und '.join(missing)} nicht gefunden. In PowerShell installieren und sie danach "
+            "neu öffnen:\n  winget install --id Gyan.FFmpeg -e"
+        )
+    try:
+        music_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise SetupError(f"Musikordner {music_dir} kann nicht angelegt werden: {e}") from e
+
+
+class Downloader:
+    def __init__(self, cfg: Config, db: Database, sleep: Callable[[float], None] = time.sleep):
+        self.cfg = cfg
+        self.db = db
+        self.sleep = sleep
+        self.workdir = cfg.data_dir / "tmp"
+        self.untracked: dict[str, Path] = {}
+        # Erst ohne Konto laden: YouTube kann Konten sperren, die viel herunterladen.
+        self.use_login = False
+
+    def run(self, rows: Iterable[TrackRow], on_event: Callable[[Event], None]) -> Summary:
+        rows = list(rows)
+        summary = Summary()
+        if not rows:
+            return summary
+        ensure_ready(self.cfg.music_dir)
+        self.untracked = index_untracked_files(self.cfg.music_dir, self.db.known_files())
+
+        failures_in_a_row = 0
+        try:
+            for i, row in enumerate(rows, 1):
+                event = Event(i, len(rows), row)
+                on_event(event)
+                try:
+                    event.outcome, event.path = self._process(row)
+                    failures_in_a_row = 0
+                except Blocked as e:
+                    summary.aborted = (
+                        f"YouTube bremst gerade aus ({e}). Warte eine Stunde und starte dann neu, "
+                        "es geht an derselben Stelle weiter."
+                    )
+                    break
+                except (FetchError, MutagenError, OSError, ValueError) as e:
+                    event.outcome, event.message = Outcome.FAILED, str(e)
+                    self.db.mark_failed(row.id, str(e))
+                    failures_in_a_row += 1
+                summary.add(event.outcome)
+                on_event(event)
+                if failures_in_a_row >= MAX_CONSECUTIVE_FAILURES:
+                    summary.aborted = (
+                        f"{failures_in_a_row} Fehler hintereinander. Meist hilft ein Update: "
+                        "update.bat ausführen, danach: uv run alfred sync --retry-failed"
+                    )
+                    break
+                if i < len(rows) and event.outcome != Outcome.EXISTS:
+                    self.sleep(self.cfg.download.pause_seconds * random.uniform(0.6, 1.4))
+        finally:
+            shutil.rmtree(self.workdir, ignore_errors=True)
+        return summary
+
+    def _process(self, row: TrackRow) -> tuple[Outcome, Path | None]:
+        if path := self.untracked.pop(row.youtube_id, None):
+            self.db.mark_downloaded(row.id, path, note="Datei war schon da")
+            return Outcome.EXISTS, path
+
+        song = SongInfo(row.artist, row.title)
+        square = False
+        duplicate_of: int | None = None
+        existing: Path | None = None
+
+        def accept(info: dict) -> str | None:
+            """Mit den genauen Songinfos noch einmal prüfen, ob wir den Song schon haben."""
+            nonlocal song, square, duplicate_of, existing
+            if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
+                raise FetchError("Livestream, noch nicht als Aufnahme verfügbar")
+            song, square = song_info(info), is_art_track(info)
+            duplicate_of = self.db.find_downloaded(song.artist, song.title, row.id)
+            if duplicate_of is not None:
+                return "Duplikat"
+            found = find_by_stem(self.cfg.music_dir, self._stem(row, song))
+            if found and str(found) not in self.db.known_files():
+                existing = found  # z. B. von dir selbst abgelegt: nicht noch einmal laden
+                return "schon vorhanden"
+            return None
+
+        audio = self._fetch(row.youtube_id, accept)
+        if duplicate_of is not None:
+            self.db.mark_duplicate(row.id, duplicate_of)
+            return Outcome.DUPLICATE, None
+        if existing is not None:
+            self.db.mark_downloaded(
+                row.id, existing, song.artist, song.title, song.album, note="Datei war schon da"
+            )
+            return Outcome.EXISTS, existing
+        if audio is None:
+            raise FetchError("YouTube hat keine Audiospur geliefert")
+
+        url = f"https://www.youtube.com/watch?v={row.youtube_id}"
+        write_tags(audio, song, url, make_cover(self.workdir, square))
+        target = self._target(row, song, audio.suffix)
+        move_into(audio, target)
+        self.db.mark_downloaded(row.id, target, song.artist, song.title, song.album)
+        return Outcome.DOWNLOADED, target
+
+    def _stem(self, row: TrackRow, song: SongInfo) -> str:
+        return file_stem(song.artist, song.title, fallback=row.youtube_id)
+
+    def _target(self, row: TrackRow, song: SongInfo, suffix: str) -> Path:
+        stem = self._stem(row, song)
+        if find_by_stem(self.cfg.music_dir, stem):
+            stem = f"{stem} [{row.youtube_id}]"  # anderer Song mit gleichem Namen
+        return self.cfg.music_dir / f"{stem}{suffix}"
+
+    def _fetch(self, video_id: str, accept: Callable[[dict], str | None]) -> Path | None:
+        url = f"https://www.youtube.com/watch?v={video_id}"
+        if not self.use_login:
+            try:
+                return self._fetch_once(url, {}, accept)
+            except FetchError as e:
+                if not _NEEDS_LOGIN.search(str(e)):
+                    if _BLOCKED.search(str(e)):
+                        raise Blocked(str(e)) from e
+                    raise
+                log.info("%s: neuer Versuch mit Anmeldung (%s)", video_id, e)
+                # Hält YouTube uns für einen Bot, gilt das auch für alle weiteren Songs.
+                self.use_login = bool(_BLOCKED.search(str(e)))
+        try:
+            return self._fetch_once(url, ydl_auth_options(self.cfg.youtube), accept)
+        except FetchError as e:
+            if _BLOCKED.search(str(e)):
+                raise Blocked(str(e)) from e
+            raise
+
+    def _fetch_once(self, url: str, auth: dict, accept: Callable[[dict], str | None]) -> Path | None:
+        shutil.rmtree(self.workdir, ignore_errors=True)
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        return fetch_audio(url, self.workdir, auth, accept)

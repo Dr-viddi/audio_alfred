@@ -47,6 +47,12 @@ class ShazamConfig:
 
 
 @dataclass
+class DownloadConfig:
+    # Pause zwischen zwei Songs, damit YouTube nicht wegen zu vieler Anfragen sperrt.
+    pause_seconds: float = 5.0
+
+
+@dataclass
 class Config:
     music_dir: Path
     data_dir: Path
@@ -54,6 +60,7 @@ class Config:
     deezer: DeezerConfig = field(default_factory=DeezerConfig)
     telegram: TelegramConfig = field(default_factory=TelegramConfig)
     shazam: ShazamConfig = field(default_factory=ShazamConfig)
+    download: DownloadConfig = field(default_factory=DownloadConfig)
 
     @property
     def db_path(self) -> Path:
@@ -96,6 +103,7 @@ def load_config(path: Path) -> Config:
     dz = _section(data, "deezer")
     tg = _section(data, "telegram")
     sz = _section(data, "shazam")
+    dl = _section(data, "download")
 
     music_dir = _resolve(base, general.get("music_dir"))
     if music_dir is None:
@@ -105,6 +113,10 @@ def load_config(path: Path) -> Config:
         api_id = int(tg.get("api_id", 0) or 0)
     except (TypeError, ValueError) as e:
         raise ConfigError("[telegram] api_id muss eine Zahl sein") from e
+    try:
+        pause = max(0.0, float(dl.get("pause_seconds", 5)))
+    except (TypeError, ValueError) as e:
+        raise ConfigError("[download] pause_seconds muss eine Zahl sein") from e
 
     return Config(
         music_dir=music_dir,
@@ -130,4 +142,5 @@ def load_config(path: Path) -> Config:
             enabled=bool(sz.get("enabled", True)),
             import_dir=_resolve(base, sz.get("import_dir", "imports/shazam")),
         ),
+        download=DownloadConfig(pause_seconds=pause),
     )

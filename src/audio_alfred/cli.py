@@ -1,4 +1,4 @@
-"""Befehle: alfred sync | status | list | export | telegram-login"""
+"""Befehle: alfred sync | check | status | list | export | telegram-login"""
 
 from __future__ import annotations
 
@@ -11,8 +11,10 @@ from pathlib import Path
 from . import __version__
 from .config import DEFAULT_CONFIG_NAME, Config, ConfigError, load_config
 from .db import AddResult, Database
+from .downloader import MAX_ATTEMPTS, Downloader, Event, Outcome, SetupError
 from .models import SOURCE_LABELS, STATUS_LABELS, Source, Status
-from .sync import run_sync
+from .net import make_session
+from .sync import SourceReport, run_sync
 
 MAX_LISTED = 40
 
@@ -47,9 +49,74 @@ def cmd_sync(cfg: Config, args: argparse.Namespace) -> int:
     try:
         print("Sammle Songs …" + ("  (Probelauf, es wird nichts gespeichert)" if args.dry_run else ""))
         reports = run_sync(cfg, db, only=only, dry_run=args.dry_run)
+        ok = _print_reports(reports, args.verbose)
+
+        if args.dry_run:
+            fresh = [t for r in reports for res, t in r.added if res == AddResult.NEW]
+            loadable = len(db.pending_downloads(MAX_ATTEMPTS, only)) + sum(bool(t.youtube_id) for t in fresh)
+            _print_unmatched(db.count_unmatched() + sum(not t.youtube_id for t in fresh))
+            print(f"Probelauf: Es wurde nichts gespeichert. Ein echter Lauf würde {loadable} Songs laden.")
+            return 0 if ok else 1
+
+        _print_unmatched(db.count_unmatched())
+        if not args.no_download:
+            ok = _download(cfg, db, args, only) and ok
+        return 0 if ok else 1
     finally:
         db.close()
 
+
+def _print_unmatched(n: int) -> None:
+    if n:
+        print(f"{n} Songs brauchen noch den Abgleich mit YouTube Music (kommt in Phase 3).")
+
+
+def _download(cfg: Config, db: Database, args: argparse.Namespace, only: set[Source] | None) -> bool:
+    if args.retry_failed:
+        db.reset_failed()
+    rows = db.pending_downloads(MAX_ATTEMPTS, only, args.limit)
+    if not rows:
+        print("\nNichts zu laden, alles ist auf dem neuesten Stand.")
+        return True
+
+    print(f"\nLade {len(rows)} Songs nach {cfg.music_dir} …  (Abbrechen mit Strg+C, der Stand bleibt erhalten)")
+    open_line = False
+
+    def on_event(e: Event) -> None:
+        nonlocal open_line
+        if e.outcome is None:
+            print(f"  [{e.index}/{e.total}] {e.row.display()} … ", end="", flush=True)
+            open_line = True
+            return
+        open_line = False
+        match e.outcome:
+            case Outcome.DOWNLOADED:
+                print(f"✓ {e.path.suffix[1:]}, {e.path.stat().st_size / 1_000_000:.1f} MB")
+            case Outcome.EXISTS:
+                print("✓ war schon da")
+            case Outcome.DUPLICATE:
+                print("= Duplikat, übersprungen")
+            case Outcome.FAILED:
+                print(f"✗ {e.message}")
+
+    try:
+        summary = Downloader(cfg, db).run(rows, on_event)
+    finally:
+        if open_line:
+            print()
+    print(
+        f"\nFertig: {summary.get(Outcome.DOWNLOADED)} geladen · {summary.get(Outcome.EXISTS)} schon da · "
+        f"{summary.get(Outcome.DUPLICATE)} Duplikate · {summary.get(Outcome.FAILED)} fehlgeschlagen"
+    )
+    if summary.aborted:
+        print(f"Vorzeitig beendet: {summary.aborted}")
+    elif summary.get(Outcome.FAILED):
+        print(f"Fehlgeschlagene Songs werden beim nächsten Lauf noch einmal versucht (höchstens {MAX_ATTEMPTS}-mal).")
+    return not summary.aborted and not summary.get(Outcome.FAILED)
+
+
+def _print_reports(reports: list[SourceReport], verbose: bool) -> bool:
+    """Ergebnis je Quelle ausgeben. False, wenn eine Quelle einen Fehler hatte."""
     width = max(len(SOURCE_LABELS[r.source]) for r in reports) if reports else 0
     indent = " " * (width + 6)
 
@@ -88,23 +155,35 @@ def cmd_sync(cfg: Config, args: argparse.Namespace) -> int:
     added = [(r.source, res, t) for r in reports for res, t in r.added]
     if added:
         print("\nNeu erfasst:")
-        shown = added if args.verbose else added[:MAX_LISTED]
+        shown = added if verbose else added[:MAX_LISTED]
         for source, res, track in shown:
             mark, word = RESULT_MARK[res]
             note = f"  ({word}{': ' + track.note if track.note else ''})" if word else ""
             print(f"  {mark} [{_label(source)}] {track.display()}{note}")
         if len(added) > len(shown):
-            print(f"  … und {len(added) - len(shown)} weitere (alle anzeigen: alfred sync -v)")
+            print(f"  … und {len(added) - len(shown)} weitere (alle anzeigen: uv run alfred list)")
 
     print(
         f"\nGesamt: {totals.get(AddResult.NEW, 0)} neu · "
         f"{totals.get(AddResult.DUPLICATE, 0)} Duplikate · "
         f"{totals.get(AddResult.REVIEW, 0)} zur Prüfung"
     )
-    print("Hinweis: Der Download kommt in Phase 2. Bisher werden die Songs nur erfasst.")
-    if args.dry_run:
-        print("Probelauf: Es wurde nichts gespeichert.")
-    return 1 if errors else 0
+    return not errors
+
+
+def cmd_check(cfg: Config, args: argparse.Namespace) -> int:
+    from .check import run_checks
+
+    results = run_checks(cfg, make_session())
+    width = max(len(r.name) for r in results)
+    for r in results:
+        mark = {True: "✓", False: "✗", None: "–"}[r.ok]
+        print(f"  {mark} {r.name.ljust(width)}  " + r.message.replace("\n", "\n" + " " * (width + 6)))
+    if any(r.ok is False for r in results):
+        print("\nBitte die Punkte mit ✗ beheben.")
+        return 1
+    print("\nAlles bereit. Weiter mit: uv run alfred sync --dry-run")
+    return 0
 
 
 def cmd_status(cfg: Config, args: argparse.Namespace) -> int:
@@ -195,6 +274,13 @@ def cmd_telegram_login(cfg: Config, args: argparse.Namespace) -> int:
 # --- Einstieg --------------------------------------------------------------
 
 
+def _positive_int(value: str) -> int:
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError("muss mindestens 1 sein")
+    return n
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="alfred", description="Lieblingsmusik lokal sammeln.")
     p.add_argument("--version", action="version", version=f"audio_alfred {__version__}")
@@ -202,29 +288,36 @@ def build_parser() -> argparse.ArgumentParser:
         "-c", "--config", default=DEFAULT_CONFIG_NAME, help="Pfad zur config.toml (Standard: ./config.toml)"
     )
     p.add_argument("-v", "--verbose", action="store_true", help="mehr Details ausgeben")
+    # -v soll auch hinter dem Befehl funktionieren (alfred sync -v).
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="command", required=True)
 
-    s = sub.add_parser("sync", help="Quellen abfragen und neue Songs erfassen")
+    s = sub.add_parser("sync", parents=[common], help="neue Songs aus allen Quellen erfassen und laden")
     s.add_argument("--dry-run", action="store_true", help="nur anzeigen, nichts speichern")
     s.add_argument(
         "--only", nargs="+", choices=[x.value for x in Source], metavar="QUELLE",
         help="nur diese Quellen: youtube, deezer, telegram, shazam",
     )
+    s.add_argument("--no-download", action="store_true", help="nur erfassen, nichts laden")
+    s.add_argument("--limit", type=_positive_int, metavar="N", help="höchstens N Songs laden")
+    s.add_argument("--retry-failed", action="store_true", help="auch endgültig fehlgeschlagene Songs neu versuchen")
     s.set_defaults(func=cmd_sync)
 
-    sub.add_parser("status", help="Übersicht nach Quelle und Zustand").set_defaults(func=cmd_status)
+    sub.add_parser("check", parents=[common], help="prüfen, ob alles eingerichtet ist").set_defaults(func=cmd_check)
+    sub.add_parser("status", parents=[common], help="Übersicht nach Quelle und Zustand").set_defaults(func=cmd_status)
 
-    ls = sub.add_parser("list", help="erfasste Songs auflisten")
+    ls = sub.add_parser("list", parents=[common], help="erfasste Songs auflisten")
     ls.add_argument("--source", choices=[x.value for x in Source])
     ls.add_argument("--status", choices=[x.value for x in Status])
     ls.add_argument("--limit", type=int)
     ls.set_defaults(func=cmd_list)
 
-    ex = sub.add_parser("export", help="alle Songs als CSV exportieren (für Excel)")
+    ex = sub.add_parser("export", parents=[common], help="alle Songs als CSV exportieren (für Excel)")
     ex.add_argument("file", help="Zieldatei, z. B. songs.csv")
     ex.set_defaults(func=cmd_export)
 
-    sub.add_parser("telegram-login", help="einmalige Anmeldung bei Telegram").set_defaults(
+    sub.add_parser("telegram-login", parents=[common], help="einmalige Anmeldung bei Telegram").set_defaults(
         func=cmd_telegram_login
     )
     return p
@@ -237,12 +330,10 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(errors="replace")
 
     args = build_parser().parse_args(argv)
-    logging.basicConfig(
-        level=logging.DEBUG if args.verbose else logging.WARNING,
-        format="  ! %(message)s" if not args.verbose else "%(levelname)s %(name)s: %(message)s",
-    )
-    if not args.verbose:
-        logging.getLogger("telethon").setLevel(logging.ERROR)
+    # Nur unsere eigenen Meldungen ausführlich, nicht die der Bibliotheken.
+    logging.basicConfig(level=logging.WARNING, format="  ! %(message)s")
+    logging.getLogger("audio_alfred").setLevel(logging.DEBUG if args.verbose else logging.WARNING)
+    logging.getLogger("telethon").setLevel(logging.ERROR)
     try:
         cfg = load_config(Path(args.config))
         return args.func(cfg, args)
@@ -250,8 +341,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Konfigurationsfehler: {e}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        print("\nAbgebrochen.", file=sys.stderr)
+        print("\nAbgebrochen. Beim nächsten Lauf geht es weiter.", file=sys.stderr)
         return 130
+    except SetupError as e:
+        print(f"Es fehlt noch etwas: {e}", file=sys.stderr)
+        return 2
     except Exception as e:
         if args.verbose:
             raise

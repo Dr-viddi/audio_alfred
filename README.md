@@ -4,8 +4,9 @@ Sammelt deine Lieblingsmusik aus **YouTube „Später ansehen“**, **Deezer-Fav
 **Shazam** und einem **Telegram-Posteingang** in einem lokalen Ordner. Du startest es
 per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [PLAN.md](PLAN.md).
 
-> **Stand: Phase 1.** Die Songs werden erfasst und angezeigt, aber noch **nicht heruntergeladen**.
-> Der Download kommt in Phase 2.
+> **Stand: Phase 2.** Songs aus „Später ansehen“ und YouTube-Links aus Telegram werden
+> heruntergeladen. Deezer- und Shazam-Songs werden schon erfasst, aber erst ab Phase 3
+> geladen (dafür fehlt noch der Abgleich mit YouTube Music).
 
 ## Einrichtung unter Windows (einmalig)
 
@@ -13,9 +14,10 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [P
    ```powershell
    winget install --id Git.Git -e
    winget install --id astral-sh.uv -e
+   winget install --id Gyan.FFmpeg -e
    ```
-   Danach PowerShell schließen und neu öffnen. Python musst du nicht installieren,
-   das erledigt `uv` beim ersten Start. (ffmpeg und Deno kommen erst in Phase 2 dazu.)
+   Danach PowerShell schließen und neu öffnen. Um Python und alles Weitere kümmert
+   sich `uv` beim ersten Start.
 
 2. **Projekt holen:**
    ```powershell
@@ -29,18 +31,39 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [P
    copy config.example.toml config.toml
    notepad config.toml
    ```
-   Mindestens `user_id` unter `[deezer]` eintragen. `config.toml` bleibt nur auf deinem PC.
+   Mindestens `user_id` unter `[deezer]` eintragen und den Musikordner prüfen.
+   `config.toml` bleibt nur auf deinem PC.
 
 4. **YouTube:** In **Firefox** bei YouTube eingeloggt sein. Firefox darf dabei offen
    sein. Mit mehreren Firefox-Profilen trägst du unter `browser_profile` das richtige ein.
 
-5. **Probelauf** (speichert nichts):
+5. **Prüfen, ob alles eingerichtet ist:**
    ```powershell
-   uv run alfred sync --dry-run
+   uv run alfred check
    ```
    Beim ersten Mal lädt `uv` Python und alle Pakete, das dauert einen Moment.
 
-6. **Echter Lauf:** `uv run alfred sync` oder Doppelklick auf **`sync.bat`**.
+6. **Probelauf** (speichert nichts), danach **drei Songs** zum Testen:
+   ```powershell
+   uv run alfred sync --dry-run
+   uv run alfred sync --limit 3
+   ```
+
+7. **Ab jetzt:** Doppelklick auf **`sync.bat`** (oder `uv run alfred sync`).
+
+## So wird geladen
+
+- Gespeichert wird die beste Audiospur von YouTube **ohne Umwandlung**, meist Opus, als
+  `Künstler - Titel.opus` mit Tags und Cover.
+- Zwischen zwei Songs liegt eine Pause von etwa 5 Sekunden, damit YouTube nicht sperrt.
+  Eine lange Liste dauert beim ersten Mal also. Mit Strg+C kannst du jederzeit abbrechen,
+  der nächste Lauf macht dort weiter.
+- Geladen wird zuerst ohne dein YouTube-Konto. Nur wenn YouTube es verlangt (z. B. bei
+  Altersbeschränkung), werden die Firefox-Cookies benutzt.
+- Fehlgeschlagene Songs werden bis zu dreimal versucht, danach nur noch mit `--retry-failed`.
+- Löschst du eine Datei aus dem Musikordner, wird sie **nicht** wieder geladen.
+- Dateien, die schon im Musikordner liegen, werden erkannt und nicht doppelt geladen. Das gilt
+  auch, wenn die Datenbank verloren geht, etwa nach einem neu aufgesetzten PC.
 
 ## Telegram-Posteingang einrichten (optional)
 
@@ -73,25 +96,28 @@ CSV-Dateien aus dem Shazam-Datenexport (z. B. `SyncedShazams.csv`) in den Ordner
 
 | Befehl | Was passiert |
 |---|---|
-| `uv run alfred sync` | alle Quellen abfragen, neue Songs erfassen |
+| `uv run alfred check` | prüfen, ob alles eingerichtet ist |
+| `uv run alfred sync` | alle Quellen abfragen, neue Songs erfassen und laden |
 | `uv run alfred sync --dry-run` | nur anzeigen, nichts speichern |
 | `uv run alfred sync --only deezer youtube` | nur bestimmte Quellen |
+| `uv run alfred sync --limit 10` | höchstens 10 Songs laden |
+| `uv run alfred sync --no-download` | nur erfassen, nichts laden |
+| `uv run alfred sync --retry-failed` | auch endgültig fehlgeschlagene Songs neu versuchen |
 | `uv run alfred status` | Übersicht nach Quelle und Zustand |
 | `uv run alfred list --status review` | Songs auflisten (z. B. alle, die geprüft werden müssen) |
 | `uv run alfred export songs.csv` | alles als CSV für Excel |
 | `uv run alfred telegram-login` | einmalige Telegram-Anmeldung |
 
-Mit `-v` siehst du mehr Details, z. B. `uv run alfred -v sync`.
+Mit `-v` siehst du mehr Details, z. B. `uv run alfred sync -v`.
 
 **Zustände:** *neu* (erfasst) · *Duplikat* (gleicher Song schon aus einer anderen Quelle
 da) · *prüfen* (nicht sicher erkannt, z. B. Text ohne Künstler) · *übersprungen*
-(z. B. privates Video).
+(z. B. privates Video) · *geladen* · *fehlgeschlagen* (Grund: `uv run alfred list --status failed`).
 
 ## Aktualisieren
 
-```powershell
-git pull
-```
+Doppelklick auf **`update.bat`**. Das holt die neueste Version des Tools und von yt-dlp.
+YouTube ändert sich oft: Wenn plötzlich viele Songs fehlschlagen, hilft das meistens.
 
 ## Entwicklung
 

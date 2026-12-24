@@ -105,7 +105,7 @@ def test_only_filter(cfg_path, fake_sources):
 
 def test_cli_end_to_end(cfg_path, fake_sources, capsys, tmp_path):
     args = ["-c", str(cfg_path)]
-    assert cli.main([*args, "sync"]) == 0
+    assert cli.main([*args, "sync", "--no-download", "-v"]) == 0
     out = capsys.readouterr().out
     assert "Gesamt: 2 neu · 1 Duplikate · 0 zur Prüfung" in out
     assert "+ [YouTube „Später ansehen“] Queen - Bohemian Rhapsody" in out

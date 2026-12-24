@@ -34,6 +34,19 @@ _ARTIST_SPLIT = re.compile(
 )
 
 
+# Wörter, die eine andere Fassung des Songs bezeichnen.
+_VERSION = re.compile(
+    r"\b(?:live|remix(?:ed)?|rmx|mix|mashup|medley|cover|acoustic|akustik|unplugged|instrumental|karaoke"
+    r"|edit|version|demo|session|reprise|bootleg|sped\s*up|slowed|nightcore|orchestral?)\b",
+    re.IGNORECASE,
+)
+
+
+def version_words(title: str) -> set[str]:
+    """Hinweise auf eine besondere Fassung, z. B. {"live"} oder {"remix"}."""
+    return {m.group(0).casefold() for m in _VERSION.finditer(title)}
+
+
 def strip_noise(title: str) -> str:
     """Entfernt Zusätze wie „(Official Video)“ oder „[HD]“, lässt „(Remix)“ stehen."""
 
@@ -77,7 +90,8 @@ def parse_video_title(title: str, channel: str | None = None) -> tuple[str | Non
     return artist, strip_noise(song)
 
 
-def _fold(text: str) -> str:
+def fold(text: str) -> str:
+    """Vergleichsform: klein, ohne Akzente und Satzzeichen."""
     text = unicodedata.normalize("NFKD", text.casefold())
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = text.replace("ß", "ss")
@@ -95,14 +109,14 @@ def normalize_title(title: str) -> str:
     t = strip_noise(t)
     t = _FEAT_TAIL.sub("", t)
     t = _REMASTER_TAIL.sub("", t)
-    return _fold(t)
+    return fold(t)
 
 
 def dedup_key(artist: str | None, title: str | None) -> str | None:
     """Schlüssel, um denselben Song aus verschiedenen Quellen zu erkennen."""
     if not artist or not title:
         return None
-    a = _fold(primary_artist(artist))
+    a = fold(primary_artist(artist))
     t = normalize_title(title)
     if not a or not t:
         return None

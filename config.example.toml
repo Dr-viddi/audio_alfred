@@ -8,6 +8,11 @@ music_dir = 'D:\Musik'
 # Datenbank und Telegram-Sitzung (relativ zu dieser Datei)
 data_dir = "data"
 
+[download]
+# Pause in Sekunden zwischen zwei Songs. Zu schnelles Laden führt dazu, dass YouTube
+# dich für eine Weile ausbremst.
+pause_seconds = 5
+
 [youtube]
 enabled = true
 # Aus welchem Browser die YouTube-Cookies gelesen werden (Firefox empfohlen).

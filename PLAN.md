@@ -124,8 +124,8 @@ Schwelle für sichere Treffer.
 - Python 3.12+, Paketverwaltung mit `uv`
 - `yt-dlp` (Liste und Download), `ytmusicapi` (Suche), `telethon` (Telegram),
   `mutagen` (Tags und Cover), `rapidfuzz` (Vergleich), `requests`, `sqlite3`
-- Unter Windows zusätzlich: **ffmpeg** und **Deno** (yt-dlp braucht inzwischen eine
-  JavaScript-Laufzeit für YouTube). Beides per `winget`.
+- Unter Windows zusätzlich: **ffmpeg** per `winget`. **Deno** (yt-dlp braucht inzwischen eine
+  JavaScript-Laufzeit für YouTube) kommt als Python-Paket automatisch mit.
 
 ```
 audio_alfred/
@@ -160,11 +160,14 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
 1. ✅ **Grundgerüst und Bestandsaufnahme** (Code fertig, Test auf Windows steht aus):
    Config, DB, Link-Erkennung, alle Quellen auslesen (YouTube, Deezer, Telegram,
    Shazam-CSV), `alfred sync`, `--dry-run`, `status`, `list`, `export`.
-2. **Download:** yt-dlp mit bester Audiospur ohne Umwandlung, Tags, Cover, Dateinamen,
-   nur Neues. Erst für alles mit YouTube-ID (Später ansehen, YouTube-Links aus Telegram).
+2. ✅ **Download** (Code fertig, Test auf Windows steht aus): yt-dlp mit bester Audiospur
+   ohne Umwandlung, Tags, Cover, Dateinamen, nur Neues. Für alles mit YouTube-ID (Später
+   ansehen, YouTube-Links aus Telegram). Dazu `alfred check` und `update.bat`.
 3. **Abgleich:** Deezer, Shazam und Telegram-Text bei YouTube Music suchen, Bewertung,
    Prüfliste.
-4. **Feinschliff:** Duplikate, erneute Versuche, `sync.bat`, Windows-Anleitung im README.
+   Offen dabei: Schlägt ein Song endgültig fehl, soll sein Duplikat aus einer anderen
+   Quelle einspringen.
+4. **Feinschliff** nach den ersten echten Läufen.
 5. **Später, optional:** Telegram-Bot mit sofortiger Rückmeldung (braucht einen Rechner,
    der immer an ist), einheitliche Lautstärke (ReplayGain), bei Musikvideos die
    Studio-Audiospur laden.

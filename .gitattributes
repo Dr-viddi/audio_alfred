@@ -1,0 +1,2 @@
+# Batch-Dateien brauchen Windows-Zeilenenden, egal wie Git eingestellt ist.
+*.bat text eol=crlf

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -70,11 +71,19 @@ class TrackRow:
     raw: str | None
     note: str | None
     duplicate_of: int | None
+    file_path: str | None
+    attempts: int
 
     def display(self) -> str:
         if self.artist and self.title:
             return f"{self.artist} - {self.title}"
         return self.title or (f"YouTube {self.youtube_id}" if self.youtube_id else self.raw or "?")
+
+
+_ROW_COLUMNS = (
+    "id, source, source_id, artist, title, album, youtube_id, status, added_at, "
+    "first_seen, raw, note, duplicate_of, file_path, attempts"
+)
 
 
 class Database:
@@ -177,10 +186,7 @@ class Database:
         status: str | None = None,
         limit: int | None = None,
     ) -> list[TrackRow]:
-        sql = (
-            "SELECT id, source, source_id, artist, title, album, youtube_id, status, added_at, "
-            "first_seen, raw, note, duplicate_of FROM tracks WHERE 1=1"
-        )
+        sql = f"SELECT {_ROW_COLUMNS} FROM tracks WHERE 1=1"
         args: list = []
         if source:
             sql += " AND source = ?"
@@ -199,6 +205,99 @@ class Database:
             "SELECT source, status, COUNT(*) AS n FROM tracks GROUP BY source, status"
         )
         return {(r["source"], r["status"]): r["n"] for r in rows}
+
+    # --- Download ------------------------------------------------------
+    def pending_downloads(
+        self, max_attempts: int, sources: Iterable[str] | None = None, limit: int | None = None
+    ) -> list[TrackRow]:
+        """Songs mit bekannter YouTube-ID, die noch geladen werden müssen.
+
+        Fehlgeschlagene stehen hinten, damit sie neue Songs nicht aufhalten.
+        """
+        sql = (
+            f"SELECT {_ROW_COLUMNS} FROM tracks WHERE youtube_id IS NOT NULL "
+            "AND (status = ? OR (status = ? AND attempts < ?))"
+        )
+        args: list = [Status.NEW, Status.FAILED, max_attempts]
+        if sources is not None:
+            wanted = list(sources)
+            sql += f" AND source IN ({','.join('?' * len(wanted))})"
+            args.extend(wanted)
+        sql += " ORDER BY attempts, id"
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(limit)
+        return [TrackRow(**dict(r)) for r in self.conn.execute(sql, args)]
+
+    def count_unmatched(self) -> int:
+        """Neue Songs, für die noch keine YouTube-Fassung bekannt ist."""
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM tracks WHERE status = ? AND youtube_id IS NULL", (Status.NEW,)
+        ).fetchone()[0]
+
+    def find_downloaded(self, artist: str | None, title: str | None, except_id: int) -> int | None:
+        """Ist derselbe Song (gleicher Künstler und Titel) schon geladen?"""
+        key = dedup_key(artist, title)
+        if not key:
+            return None
+        row = self.conn.execute(
+            "SELECT id FROM tracks WHERE dedup_key = ? AND status = ? AND id != ? ORDER BY id LIMIT 1",
+            (key, Status.DOWNLOADED, except_id),
+        ).fetchone()
+        return row["id"] if row else None
+
+    def mark_downloaded(
+        self,
+        track_id: int,
+        file_path: Path,
+        artist: str | None = None,
+        title: str | None = None,
+        album: str | None = None,
+        note: str | None = None,
+    ) -> None:
+        """Als geladen markieren. Angegebene Songinfos ersetzen die bisher geratenen."""
+        self.conn.execute(
+            """UPDATE tracks SET status = ?, file_path = ?, note = ?,
+                   artist = COALESCE(?, artist), title = COALESCE(?, title),
+                   album = COALESCE(?, album), dedup_key = COALESCE(?, dedup_key)
+               WHERE id = ?""",
+            (
+                Status.DOWNLOADED,
+                str(file_path),
+                note,
+                artist,
+                title,
+                album,
+                dedup_key(artist, title),
+                track_id,
+            ),
+        )
+
+    def mark_duplicate(self, track_id: int, duplicate_of: int) -> None:
+        self.conn.execute(
+            "UPDATE tracks SET status = ?, duplicate_of = ?, note = NULL WHERE id = ?",
+            (Status.DUPLICATE, duplicate_of, track_id),
+        )
+        # Songs, die bisher auf diesen verwiesen haben, zeigen jetzt auf das Original.
+        self.conn.execute(
+            "UPDATE tracks SET duplicate_of = ? WHERE duplicate_of = ?", (duplicate_of, track_id)
+        )
+
+    def mark_failed(self, track_id: int, error: str) -> None:
+        self.conn.execute(
+            "UPDATE tracks SET status = ?, note = ?, attempts = attempts + 1 WHERE id = ?",
+            (Status.FAILED, error, track_id),
+        )
+
+    def reset_failed(self) -> int:
+        """Alle fehlgeschlagenen Songs wieder freigeben."""
+        return self.conn.execute(
+            "UPDATE tracks SET status = ?, attempts = 0 WHERE status = ?", (Status.NEW, Status.FAILED)
+        ).rowcount
+
+    def known_files(self) -> set[str]:
+        rows = self.conn.execute("SELECT file_path FROM tracks WHERE file_path IS NOT NULL")
+        return {r["file_path"] for r in rows}
 
     # --- Merker pro Quelle (z. B. letzte Telegram-Nachricht) -------------
     def get_cursor(self, source: Source | str) -> str | None:

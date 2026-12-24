@@ -5,9 +5,11 @@ description = "Sammelt Lieblingsmusik aus YouTube, Deezer, Shazam und Telegram i
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "mutagen>=1.47",
     "requests>=2.32",
     "telethon>=1.36",
-    "yt-dlp[default]>=2025.11.12",
+    # "deno" bringt die JavaScript-Laufzeit mit, die yt-dlp für YouTube braucht.
+    "yt-dlp[default,deno]>=2025.11.12",
 ]
 
 [project.scripts]
