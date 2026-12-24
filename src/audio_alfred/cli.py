@@ -1,4 +1,4 @@
-"""Befehle: alfred sync | check | status | list | export | telegram-login"""
+"""Befehle: alfred sync | review | check | status | list | export | telegram-login"""
 
 from __future__ import annotations
 
@@ -10,8 +10,9 @@ from pathlib import Path
 
 from . import __version__
 from .config import DEFAULT_CONFIG_NAME, Config, ConfigError, load_config
-from .db import AddResult, Database
+from .db import AddResult, Candidate, Database, TrackRow
 from .downloader import MAX_ATTEMPTS, Downloader, Event, Outcome, SetupError
+from .matcher import MatchOutcome, match_all, ytmusic_search
 from .models import SOURCE_LABELS, STATUS_LABELS, Source, Status
 from .net import make_session
 from .sync import SourceReport, run_sync
@@ -54,22 +55,50 @@ def cmd_sync(cfg: Config, args: argparse.Namespace) -> int:
 
         if args.dry_run:
             fresh = [t for r in reports for res, t in r.added if res == AddResult.NEW]
-            loadable = len(db.pending_downloads(MAX_ATTEMPTS, only)) + sum(bool(t.youtube_id) for t in fresh)
-            _print_unmatched(db.count_unmatched() + sum(not t.youtube_id for t in fresh))
-            print(f"Probelauf: Es wurde nichts gespeichert. Ein echter Lauf würde {loadable} Songs laden.")
+            open_songs = len(db.pending_downloads(MAX_ATTEMPTS, only)) + len(db.pending_matches(only))
+            print(
+                "Probelauf: Es wurde nichts gespeichert. "
+                f"Ein echter Lauf würde bis zu {open_songs + len(fresh)} Songs laden."
+            )
             return 0 if ok else 1
 
-        _print_unmatched(db.count_unmatched())
         if not args.no_download:
+            ok = _match(db, only, args.limit) and ok
             ok = _download(cfg, db, args, only) and ok
+        waiting = len(db.tracks(status=Status.REVIEW))
+        if waiting:
+            print(f"{waiting} Songs warten auf deine Entscheidung: uv run alfred review")
         return 0 if ok else 1
     finally:
         db.close()
 
 
-def _print_unmatched(n: int) -> None:
-    if n:
-        print(f"{n} Songs brauchen noch den Abgleich mit YouTube Music (kommt in Phase 3).")
+def _match(db: Database, only: set[Source] | None, limit: int | None) -> bool:
+    """Songs ohne YouTube-Link bei YouTube Music suchen."""
+    rows = db.pending_matches(only, limit)
+    if not rows:
+        return True
+    print(f"\nSuche {len(rows)} Songs bei YouTube Music …  (Abbrechen mit Strg+C, der Stand bleibt erhalten)")
+
+    def on_result(i: int, total: int, row: TrackRow, outcome: MatchOutcome | None, best: Candidate | None) -> None:
+        text = {
+            MatchOutcome.MATCHED: "gefunden",
+            MatchOutcome.DUPLICATE: "= Duplikat",
+            MatchOutcome.REVIEW: "? unsicher, kommt auf die Prüfliste",
+            None: "FEHLER bei der Suche, nächster Versuch beim nächsten Lauf",
+        }[outcome]
+        print(f"  [{i}/{total}] {row.display()} … {text}")
+
+    summary = match_all(db, rows, ytmusic_search(), on_result)
+    print(
+        f"Abgleich: {summary.get(MatchOutcome.MATCHED)} gefunden · "
+        f"{summary.get(MatchOutcome.DUPLICATE)} Duplikate · {summary.get(MatchOutcome.REVIEW)} unsicher"
+    )
+    if summary.errors:
+        stopped = "Abgleich vorzeitig beendet. " if summary.aborted else ""
+        print(f"{stopped}YouTube Music hat nicht richtig geantwortet: {summary.last_error}")
+        print("Beim nächsten Lauf geht es weiter. Bleibt der Fehler, update.bat ausführen.")
+    return not summary.errors
 
 
 def _download(cfg: Config, db: Database, args: argparse.Namespace, only: set[Source] | None) -> bool:
@@ -77,7 +106,7 @@ def _download(cfg: Config, db: Database, args: argparse.Namespace, only: set[Sou
         db.reset_failed()
     rows = db.pending_downloads(MAX_ATTEMPTS, only, args.limit)
     if not rows:
-        print("\nNichts zu laden, alles ist auf dem neuesten Stand.")
+        print("\nNichts zu laden.")
         return True
 
     print(f"\nLade {len(rows)} Songs nach {cfg.music_dir} …  (Abbrechen mit Strg+C, der Stand bleibt erhalten)")
@@ -172,6 +201,23 @@ def _print_reports(reports: list[SourceReport], verbose: bool, dry_run: bool) ->
         f"{totals.get(AddResult.SKIPPED, 0)} übersprungen"
     )
     return not errors
+
+
+def cmd_review(cfg: Config, args: argparse.Namespace) -> int:
+    from .review import review_all
+
+    db = Database(cfg.db_path)
+    try:
+        rows = db.tracks(status=Status.REVIEW)
+        if not rows:
+            print("Die Prüfliste ist leer.")
+            return 0
+        chosen = review_all(db, rows, ytmusic_search())
+        left = len(db.tracks(status=Status.REVIEW))
+    finally:
+        db.close()
+    print(f"\n{chosen} Songs zugeordnet, {left} noch offen." + (" Laden mit: uv run alfred sync" if chosen else ""))
+    return 0
 
 
 def cmd_check(cfg: Config, args: argparse.Namespace) -> int:
@@ -307,6 +353,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--retry-failed", action="store_true", help="auch endgültig fehlgeschlagene Songs neu versuchen")
     s.set_defaults(func=cmd_sync)
 
+    sub.add_parser("review", parents=[common], help="unsichere Songs von Hand zuordnen").set_defaults(func=cmd_review)
     sub.add_parser("check", parents=[common], help="prüfen, ob alles eingerichtet ist").set_defaults(func=cmd_check)
     sub.add_parser("status", parents=[common], help="Übersicht nach Quelle und Zustand").set_defaults(func=cmd_status)
 

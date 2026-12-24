@@ -41,6 +41,18 @@ CREATE INDEX IF NOT EXISTS idx_tracks_youtube ON tracks(youtube_id);
 CREATE INDEX IF NOT EXISTS idx_tracks_dedup ON tracks(dedup_key);
 CREATE INDEX IF NOT EXISTS idx_tracks_status ON tracks(status);
 
+CREATE TABLE IF NOT EXISTS candidates (
+    track_id   INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    rank       INTEGER NOT NULL,
+    youtube_id TEXT NOT NULL,
+    artist     TEXT,
+    title      TEXT NOT NULL,
+    album      TEXT,
+    duration   INTEGER,
+    score      REAL NOT NULL,
+    PRIMARY KEY (track_id, rank)
+);
+
 CREATE TABLE IF NOT EXISTS cursors (
     source TEXT PRIMARY KEY,
     value  TEXT NOT NULL
@@ -54,6 +66,22 @@ class AddResult(StrEnum):
     DUPLICATE = "duplicate"
     REVIEW = "review"
     SKIPPED = "skipped"
+
+
+@dataclass
+class Candidate:
+    """Ein möglicher Treffer bei YouTube Music."""
+
+    youtube_id: str
+    artist: str | None
+    title: str
+    album: str | None = None
+    duration: int | None = None
+    score: float = 0.0
+    other_names: tuple[str, ...] = ()  # weitere Künstlernamen, nur für die Bewertung
+
+    def display(self) -> str:
+        return f"{self.artist} - {self.title}" if self.artist else self.title
 
 
 @dataclass
@@ -73,6 +101,14 @@ class TrackRow:
     duplicate_of: int | None
     file_path: str | None
     attempts: int
+    duration: int | None
+    cover_url: str | None
+    match_score: float | None
+
+    @property
+    def has_own_metadata(self) -> bool:
+        """Künstler und Titel stammen von Deezer/Shazam, nicht aus einem Videotitel."""
+        return self.match_score is not None and bool(self.artist and self.title)
 
     def display(self) -> str:
         if self.artist and self.title:
@@ -82,7 +118,7 @@ class TrackRow:
 
 _ROW_COLUMNS = (
     "id, source, source_id, artist, title, album, youtube_id, status, added_at, "
-    "first_seen, raw, note, duplicate_of, file_path, attempts"
+    "first_seen, raw, note, duplicate_of, file_path, attempts, duration, cover_url, match_score"
 )
 
 
@@ -229,12 +265,74 @@ class Database:
             args.append(limit)
         return [TrackRow(**dict(r)) for r in self.conn.execute(sql, args)]
 
-    def count_unmatched(self) -> int:
+    # --- Abgleich mit YouTube Music ------------------------------------
+    def pending_matches(
+        self, sources: Iterable[str] | None = None, limit: int | None = None
+    ) -> list[TrackRow]:
         """Neue Songs, für die noch keine YouTube-Fassung bekannt ist."""
-        return self.conn.execute(
-            "SELECT COUNT(*) FROM tracks WHERE status = ? AND youtube_id IS NULL", (Status.NEW,)
-        ).fetchone()[0]
+        sql = f"SELECT {_ROW_COLUMNS} FROM tracks WHERE status = ? AND youtube_id IS NULL"
+        args: list = [Status.NEW]
+        if sources is not None:
+            wanted = list(sources)
+            sql += f" AND source IN ({','.join('?' * len(wanted))})"
+            args.extend(wanted)
+        sql += " ORDER BY id"
+        if limit is not None:
+            sql += " LIMIT ?"
+            args.append(limit)
+        return [TrackRow(**dict(r)) for r in self.conn.execute(sql, args)]
 
+    def failed_video_ids(self) -> set[str]:
+        rows = self.conn.execute(
+            "SELECT youtube_id FROM tracks WHERE status = ? AND youtube_id IS NOT NULL", (Status.FAILED,)
+        )
+        return {r["youtube_id"] for r in rows}
+
+    def set_match(self, track_id: int, youtube_id: str, score: float) -> bool:
+        """YouTube-Fassung eintragen. True, wenn wir dieses Video schon haben (Duplikat)."""
+        self.conn.execute("DELETE FROM candidates WHERE track_id = ?", (track_id,))
+        other = self.conn.execute(
+            "SELECT id FROM tracks WHERE youtube_id = ? AND id != ? AND status IN (?, ?) ORDER BY id LIMIT 1",
+            (youtube_id, track_id, Status.NEW, Status.DOWNLOADED),
+        ).fetchone()
+        if other:
+            self.mark_duplicate(track_id, other["id"])
+            return True
+        self.conn.execute(
+            "UPDATE tracks SET status = ?, youtube_id = ?, match_score = ?, note = NULL, attempts = 0 WHERE id = ?",
+            (Status.NEW, youtube_id, score, track_id),
+        )
+        return False
+
+    def set_review(self, track_id: int, note: str, candidates: Iterable[Candidate]) -> None:
+        self.conn.execute("DELETE FROM candidates WHERE track_id = ?", (track_id,))
+        self.conn.executemany(
+            "INSERT INTO candidates (track_id, rank, youtube_id, artist, title, album, duration, score) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (track_id, rank, c.youtube_id, c.artist, c.title, c.album, c.duration, c.score)
+                for rank, c in enumerate(candidates, 1)
+            ],
+        )
+        self.conn.execute(
+            "UPDATE tracks SET status = ?, note = ? WHERE id = ?", (Status.REVIEW, note, track_id)
+        )
+
+    def candidates(self, track_id: int) -> list[Candidate]:
+        rows = self.conn.execute(
+            "SELECT youtube_id, artist, title, album, duration, score FROM candidates "
+            "WHERE track_id = ? ORDER BY rank",
+            (track_id,),
+        )
+        return [Candidate(**dict(r)) for r in rows]
+
+    def mark_skipped(self, track_id: int, note: str) -> None:
+        self.conn.execute("DELETE FROM candidates WHERE track_id = ?", (track_id,))
+        self.conn.execute(
+            "UPDATE tracks SET status = ?, note = ? WHERE id = ?", (Status.SKIPPED, note, track_id)
+        )
+
+    # --- Nach dem Laden --------------------------------------------------
     def find_downloaded(self, artist: str | None, title: str | None, except_id: int) -> int | None:
         """Ist derselbe Song (gleicher Künstler und Titel) schon geladen?"""
         key = dedup_key(artist, title)
@@ -290,10 +388,14 @@ class Database:
         )
 
     def promote_duplicate(self, track_id: int) -> int | None:
-        """Ein Song ist nicht ladbar: sein erstes Duplikat mit YouTube-ID springt ein."""
+        """Ein Song ist nicht ladbar: sein erstes Duplikat springt ein.
+
+        Duplikate mit eigener YouTube-ID gehen vor; die anderen (z. B. von Deezer) werden
+        beim nächsten Lauf bei YouTube Music gesucht.
+        """
         row = self.conn.execute(
-            "SELECT id FROM tracks WHERE duplicate_of = ? AND status = ? AND youtube_id IS NOT NULL "
-            "ORDER BY id LIMIT 1",
+            "SELECT id FROM tracks WHERE duplicate_of = ? AND status = ? "
+            "ORDER BY youtube_id IS NULL, id LIMIT 1",
             (track_id, Status.DUPLICATE),
         ).fetchone()
         if not row:

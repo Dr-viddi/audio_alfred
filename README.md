@@ -4,9 +4,8 @@ Sammelt deine Lieblingsmusik aus **YouTube „Später ansehen“**, **Deezer-Fav
 **Shazam** und einem **Telegram-Posteingang** in einem lokalen Ordner. Du startest es
 per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [PLAN.md](PLAN.md).
 
-> **Stand: Phase 2.** Songs aus „Später ansehen“ und YouTube-Links aus Telegram werden
-> heruntergeladen. Deezer- und Shazam-Songs werden schon erfasst, aber erst ab Phase 3
-> geladen (dafür fehlt noch der Abgleich mit YouTube Music).
+> **Stand: Phase 3.** Alle Quellen werden erfasst und geladen. Von Deezer und Shazam kommen
+> nur die Songinfos, das Audio kommt immer von YouTube.
 
 ## Einrichtung unter Windows (einmalig)
 
@@ -60,6 +59,9 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [P
   der nächste Lauf macht dort weiter.
 - Geladen wird zuerst ohne dein YouTube-Konto. Nur wenn YouTube es verlangt (z. B. bei
   Altersbeschränkung), werden die Firefox-Cookies benutzt.
+- Songs von Deezer, Shazam oder als Text werden bei **YouTube Music** gesucht. Nur eindeutige
+  Treffer (Künstler, Titel, Länge und Fassung passen) werden automatisch geladen. Alles andere
+  kommt auf die **Prüfliste**: `uv run alfred review` zeigt dir Vorschläge zur Auswahl.
 - Fehlgeschlagene Songs werden bis zu dreimal versucht, danach nur noch mit `--retry-failed`.
 - Löschst du eine Datei aus dem Musikordner, wird sie **nicht** wieder geladen.
 - Dateien, die schon im Musikordner liegen, werden erkannt und nicht doppelt geladen. Das gilt
@@ -103,6 +105,7 @@ CSV-Dateien aus dem Shazam-Datenexport (z. B. `SyncedShazams.csv`) in den Ordner
 | `uv run alfred sync --limit 10` | höchstens 10 Songs laden |
 | `uv run alfred sync --no-download` | nur erfassen, nichts laden |
 | `uv run alfred sync --retry-failed` | auch endgültig fehlgeschlagene Songs neu versuchen |
+| `uv run alfred review` | unsichere Songs von Hand zuordnen |
 | `uv run alfred status` | Übersicht nach Quelle und Zustand |
 | `uv run alfred list --status review` | Songs auflisten (z. B. alle, die geprüft werden müssen) |
 | `uv run alfred export songs.csv` | alles als CSV für Excel |

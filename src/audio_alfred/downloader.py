@@ -21,11 +21,13 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+import requests
 from mutagen import MutagenError
 
 from .config import Config
 from .db import Database, TrackRow
 from .naming import file_stem
+from .net import TIMEOUT, make_session
 from .sources.youtube import error_text, ydl_auth_options
 from .tagger import AUDIO_SUFFIXES, SongInfo, read_video_id, write_tags
 from .text import (
@@ -280,6 +282,7 @@ class Downloader:
         self.cfg = cfg
         self.db = db
         self.sleep = sleep
+        self.session = make_session()
         self.tmp = ""
         self.workdir = Path()  # für jeden Song ein eigener, leerer Ordner in tmp
         self.untracked: dict[str, Path] = {}
@@ -345,8 +348,12 @@ class Downloader:
             nonlocal song, square, duplicate_of, existing
             if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
                 raise FetchError("Livestream, noch nicht als Aufnahme verfügbar")
-            song, certain = song_info(info)
             square = is_art_track(info)
+            if row.has_own_metadata:
+                year = song_info(info)[0].year if square else None
+                song, certain = SongInfo(row.artist, row.title, row.album, year), True
+            else:
+                song, certain = song_info(info)
             if certain:
                 duplicate_of = self.db.find_downloaded(song.artist, song.title, row.id)
             if duplicate_of is not None:
@@ -370,11 +377,24 @@ class Downloader:
             raise FetchError("YouTube hat keine Audiospur geliefert")
 
         url = f"https://www.youtube.com/watch?v={row.youtube_id}"
-        write_tags(audio, song, url, make_cover(self.workdir, square))
+        cover = self._album_cover(row) or make_cover(self.workdir, square)
+        write_tags(audio, song, url, cover)
         target = self._target(row, song, audio.suffix)
         move_into(audio, target)
         self.db.mark_downloaded(row.id, target, song.artist, song.title, song.album)
         return Outcome.DOWNLOADED, target
+
+    def _album_cover(self, row: TrackRow) -> bytes | None:
+        """Das echte Albumcover von Deezer, wenn bekannt."""
+        if not row.cover_url:
+            return None
+        try:
+            resp = self.session.get(row.cover_url, timeout=TIMEOUT)
+            resp.raise_for_status()
+        except requests.RequestException as e:
+            log.info("Cover von Deezer nicht ladbar: %s", e)
+            return None
+        return resp.content if resp.content.startswith(b"\xff\xd8") else None  # nur JPEG
 
     def _stem(self, row: TrackRow, song: SongInfo) -> str:
         return file_stem(song.artist, song.title, fallback=row.youtube_id)

@@ -157,14 +157,15 @@ Echte Läufe gegen YouTube, Deezer, Telegram und Shazam gehen nur auf dem Window
 Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückmelden.
 
 ## Phasen
-1. ✅ **Grundgerüst und Bestandsaufnahme** (Code fertig, Test auf Windows steht aus):
+1. ✅ **Grundgerüst und Bestandsaufnahme** (YouTube auf Windows getestet, Telegram und Deezer noch offen):
    Config, DB, Link-Erkennung, alle Quellen auslesen (YouTube, Deezer, Telegram,
    Shazam-CSV), `alfred sync`, `--dry-run`, `status`, `list`, `export`.
-2. ✅ **Download** (Code fertig, Test auf Windows steht aus): yt-dlp mit bester Audiospur
+2. ✅ **Download** (auf Windows getestet): yt-dlp mit bester Audiospur
    ohne Umwandlung, Tags, Cover, Dateinamen, nur Neues. Für alles mit YouTube-ID (Später
    ansehen, YouTube-Links aus Telegram). Dazu `alfred check` und `update.bat`.
-3. **Abgleich:** Deezer, Shazam und Telegram-Text bei YouTube Music suchen, Bewertung,
-   Prüfliste.
+3. ✅ **Abgleich** (Code fertig, Test auf Windows steht aus): Deezer, Shazam und Telegram-Text
+   bei YouTube Music suchen, Bewertung nach Künstler, Titel, Länge und Fassung, Prüfliste mit
+   `alfred review`. Der ISRC wird nicht gebraucht.
 4. **Feinschliff** nach den ersten echten Läufen.
 5. **Später, optional:** Telegram-Bot mit sofortiger Rückmeldung (braucht einen Rechner,
    der immer an ist), einheitliche Lautstärke (ReplayGain), bei Musikvideos die

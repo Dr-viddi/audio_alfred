@@ -395,7 +395,8 @@ def test_only_and_limit(db):
     db.add_track(Track(Source.DEEZER, "2", artist="X", title="Y"))
     assert [r.youtube_id for r in db.pending_downloads(3, {Source.TELEGRAM})] == [ID_B]
     assert len(db.pending_downloads(3, limit=1)) == 1
-    assert db.count_unmatched() == 1
+    assert [r.title for r in db.pending_matches()] == ["Y"]
+    assert db.pending_matches({Source.TELEGRAM}) == []
 
 
 @needs_ffmpeg
@@ -410,18 +411,45 @@ def test_cli_sync_downloads(tmp_path, youtube, monkeypatch, capsys):
     monkeypatch.setattr(sync.deezer, "fetch_favorites", lambda *_: [Track(Source.DEEZER, "1", artist="X", title="Y")])
     youtube[ID_A] = {"title": "Peter Fox - Haus am See"}
     youtube[ID_B] = FetchError("Video unavailable")
+    monkeypatch.setattr(cli, "ytmusic_search", lambda: lambda query, kind: [])
     args = ["-c", str(tmp_path / "config.toml"), "sync"]
 
     assert cli.main([*args, "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "Ein echter Lauf würde 2 Songs laden" in out and "1 Songs brauchen noch den Abgleich" in out
+    assert "Ein echter Lauf würde bis zu 3 Songs laden" in out
     assert not (tmp_path / "Musik").exists()
 
     assert cli.main([*args, "--limit", "1"]) == 0
     out = capsys.readouterr().out
     assert f"[1/1] A - {ID_A} … OK (opus" in out and "1 geladen" in out
+    assert "[1/1] X - Y … ? unsicher" in out and "1 Songs warten auf deine Entscheidung" in out
 
     assert cli.main(args) == 1
     out = capsys.readouterr().out
     assert "FEHLER: Video unavailable" in out and "1 fehlgeschlagen" in out
     assert [p.name for p in (tmp_path / "Musik").iterdir()] == ["Peter Fox - Haus am See.opus"]
+
+
+@needs_ffmpeg
+def test_matched_song_keeps_deezer_metadata(cfg, db, youtube, tmp_path):
+    from .conftest import FakeResponse, FakeSession
+
+    ffmpeg("-f", "lavfi", "-i", "color=blue:size=1000x1000", "-frames:v", "1", str(tmp_path / "album.jpg"))
+    jpeg = (tmp_path / "album.jpg").read_bytes()
+    db.add_track(Track(Source.DEEZER, "7", artist="Peter Fox", title="Haus am See", album="Stadtaffe",
+                       deezer_id="7", cover_url="https://cdn/cover.jpg"))
+    (row,) = db.pending_matches()
+    db.set_match(row.id, ID_A, 0.97)
+    youtube[ID_A] = {"title": "HAUS AM SEE", "channel": "Peter Fox - Topic", "artists": ["Peter Fox"],
+                     "track": "HAUS AM SEE", "album": "Best of", "release_year": 2008}
+    response = FakeResponse("c")
+    response.content = jpeg
+    loader = Downloader(cfg, db, sleep=lambda _s: None)
+    loader.session = FakeSession({"https://cdn/": response})
+    loader.run(db.pending_downloads(MAX_ATTEMPTS), lambda e: None)
+    audio = mutagen.File(cfg.music_dir / "Peter Fox - Haus am See.opus")
+    assert (audio["title"], audio["album"], audio["date"]) == (["Haus am See"], ["Stadtaffe"], ["2008"])
+    import base64
+
+    from mutagen.flac import Picture
+    assert Picture(base64.b64decode(audio["metadata_block_picture"][0])).data == jpeg
