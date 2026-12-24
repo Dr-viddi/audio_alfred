@@ -27,12 +27,11 @@ from .naming import file_stem
 from .sources.youtube import error_text, ydl_auth_options
 from .tagger import AUDIO_SUFFIXES, SongInfo, read_video_id, write_tags
 from .text import (
+    explicit_artist_title,
     fold,
     normalize_title,
     parse_video_title,
     primary_artist,
-    split_artist_title,
-    strip_noise,
     version_words,
 )
 
@@ -105,12 +104,19 @@ def is_art_track(info: dict) -> bool:
     )
 
 
-def song_info(info: dict) -> SongInfo:
+def _same_artist(a: str | None, b: str | None) -> bool:
+    return bool(a and b) and fold(primary_artist(a)) == fold(primary_artist(b))
+
+
+def song_info(info: dict) -> tuple[SongInfo, bool]:
     """Künstler, Titel, Album und Jahr aus den Angaben von YouTube bestimmen.
 
     YouTube nennt bei vielen Videos den enthaltenen Song. Diese Angabe meint aber immer die
     Studiofassung, auch wenn das Video ein Live-Mitschnitt oder Remix ist. Deshalb gilt sie
     nur, wenn sie zum Videotitel passt.
+
+    Der zweite Wert sagt, ob der Künstler sicher ist. Bei Covern nennt YouTube oft den
+    Künstler des Originals; solche Songs dürfen nicht als Duplikat des Originals gelten.
     """
     raw_title = info.get("title") or ""
     artist, title = parse_video_title(raw_title, info.get("channel") or info.get("uploader"))
@@ -118,29 +124,32 @@ def song_info(info: dict) -> SongInfo:
 
     meta_artist = ", ".join(info.get("artists") or []) or info.get("artist")
     meta_title = info.get("track")
+    parsed = SongInfo(artist, title)
     if not (meta_artist and meta_title):
-        return SongInfo(artist, title)
+        return parsed, True
 
     year = info.get("release_year") or (info.get("release_date") or "")[:4]
     meta = SongInfo(meta_artist, meta_title, info.get("album"), str(year) if year else None)
     if is_art_track(info):
-        return meta
+        return meta, True
 
     if version_words(raw_title) - version_words(meta_title):
-        return SongInfo(artist, title)
+        return parsed, True
 
-    explicit_artist, explicit_title = split_artist_title(strip_noise(raw_title))
+    explicit_artist, explicit_title = explicit_artist_title(raw_title)
     if explicit_artist is None:
         # Kein „Künstler - Titel“ im Videotitel: den Angaben glauben, wenn der Song darin vorkommt.
-        return meta if fold(meta_title) in fold(raw_title) else SongInfo(artist, title)
+        if fold(meta_title) in fold(raw_title):
+            return meta, _same_artist(meta_artist, artist)
+        return parsed, True
 
-    if normalize_title(meta_title) == normalize_title(explicit_title):
-        return SongInfo(artist, title, meta.album, meta.year)
-    if normalize_title(meta_title) == normalize_title(explicit_artist) and fold(
-        primary_artist(meta_artist)
-    ) == fold(primary_artist(explicit_title)):
-        return meta  # Videotitel war „Titel - Künstler“
-    return SongInfo(artist, title)
+    if _same_artist(meta_artist, artist) and normalize_title(meta_title) == normalize_title(title):
+        return SongInfo(artist, title, meta.album, meta.year), True
+    if normalize_title(meta_title) == normalize_title(explicit_artist) and _same_artist(
+        meta_artist, explicit_title
+    ):
+        return meta, True  # Videotitel war „Titel - Künstler“
+    return parsed, True
 
 
 # --- Musikordner -----------------------------------------------------------
@@ -329,8 +338,10 @@ class Downloader:
             nonlocal song, square, duplicate_of, existing
             if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
                 raise FetchError("Livestream, noch nicht als Aufnahme verfügbar")
-            song, square = song_info(info), is_art_track(info)
-            duplicate_of = self.db.find_downloaded(song.artist, song.title, row.id)
+            song, certain = song_info(info)
+            square = is_art_track(info)
+            if certain:
+                duplicate_of = self.db.find_downloaded(song.artist, song.title, row.id)
             if duplicate_of is not None:
                 return "Duplikat"
             found = find_by_stem(self.cfg.music_dir, self._stem(row, song))

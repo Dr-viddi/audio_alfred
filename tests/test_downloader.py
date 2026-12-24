@@ -67,7 +67,16 @@ ID_A, ID_B, ID_C = "aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"
     ],
 )
 def test_song_info(info, expected):
-    assert song_info(info) == expected
+    assert song_info(info)[0] == expected
+
+
+def test_cover_is_not_mistaken_for_the_original():
+    meta = {"artists": ["Phil Collins"], "track": "In the Air Tonight", "album": "Face Value"}
+    # Künstler steht im Videotitel: er gilt, und das Album des Originals nicht
+    song, certain = song_info({"title": "Sons of Legion - In The Air Tonight", "channel": "Sons of Legion", **meta})
+    assert (song, certain) == (SongInfo("Sons of Legion", "In The Air Tonight"), True)
+    # Künstler steht nicht im Titel: unsicher, also nie als Duplikat verwerfen
+    assert song_info({"title": "In The Air Tonight", "channel": "Sons of Legion", **meta})[1] is False
 
 
 # --- echte Audiodateien ------------------------------------------------------
@@ -228,15 +237,26 @@ def test_download_end_to_end(cfg, db, youtube):
 @needs_ffmpeg
 def test_duplicate_found_with_exact_metadata(cfg, db, youtube):
     add(db, ID_A, "Peter Fox", "Haus am See")
-    add(db, ID_B, "Musikfan99", "Haus am See HD Qualität")
+    add(db, ID_B, "Peter Fox", "Haus am See HD Qualität")
     youtube[ID_A] = {"title": "Peter Fox - Haus am See"}
-    youtube[ID_B] = {"title": "Haus am See HD Qualität", "channel": "Musikfan99", "artists": ["Peter Fox"],
+    youtube[ID_B] = {"title": "Haus am See HD Qualität", "channel": "Peter Fox", "artists": ["Peter Fox"],
                      "track": "Haus am See"}
     summary, _, sleeps = run(cfg, db)
     assert summary.counts == {Outcome.DOWNLOADED: 1, Outcome.DUPLICATE: 1}
     first, second = db.tracks()
     assert (second.status, second.duplicate_of) == (Status.DUPLICATE, first.id)
     assert len(sleeps) == 1 and 3 <= sleeps[0] <= 7
+
+
+@needs_ffmpeg
+def test_cover_is_downloaded_next_to_the_original(cfg, db, youtube):
+    add(db, ID_A, "Phil Collins", "In the Air Tonight")
+    add(db, ID_B, "Sons of Legion", "In the Air Tonight")
+    youtube[ID_A] = {"title": "Phil Collins - In the Air Tonight"}
+    youtube[ID_B] = {"title": "In the Air Tonight", "channel": "Sons of Legion", "artists": ["Phil Collins"],
+                     "track": "In the Air Tonight"}
+    assert run(cfg, db)[0].counts == {Outcome.DOWNLOADED: 2}
+    assert len(list(cfg.music_dir.iterdir())) == 2
 
 
 @needs_ffmpeg

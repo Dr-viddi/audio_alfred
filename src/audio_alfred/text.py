@@ -36,8 +36,8 @@ _ARTIST_SPLIT = re.compile(
 
 # Wörter, die eine andere Fassung des Songs bezeichnen.
 _VERSION = re.compile(
-    r"\b(?:live|remix(?:ed)?|rmx|mix|mashup|medley|cover|acoustic|akustik|unplugged|instrumental|karaoke"
-    r"|edit|version|demo|session|reprise|bootleg|sped\s*up|slowed|nightcore|orchestral?)\b",
+    r"\b(?:live|remix(?:ed)?|rmx|mix|mashup|medley|cover|acoustic|akustik|akustisch|unplugged|instrumental|karaoke"
+    r"|edit|version|demo|sessions?|reprise|bootleg|sped\s*up|slowed|nightcore|orchestral?)\b",
     re.IGNORECASE,
 )
 
@@ -81,13 +81,30 @@ def split_artist_title(text: str) -> tuple[str | None, str]:
     return None, text.strip()
 
 
+# „Song | Napalm Records“ – Plattenfirma am Ende
+_LABEL_TAIL = re.compile(r"\s+\|\s+[^|()\[\]]*\b(?:records|recordings|music|entertainment)\s*$", re.IGNORECASE)
+# „Song @festival“ – angehängtes Profil, aber nicht „feat. @kuenstler“
+_HANDLE_TAIL = re.compile(r"(?<!feat\.)(?<!ft\.)(?<!\bx)(?<!&)(?<!with)(?<!mit)(?<!by)\s+@[\w.-]+\s*$", re.IGNORECASE)
+_QUOTE_CHARS = "\"„“”«»"
+_QUOTED_START = re.compile(rf"^[{_QUOTE_CHARS}](?P<inner>[^{_QUOTE_CHARS}]+)[{_QUOTE_CHARS}](?=\s|$)")
+
+
+def explicit_artist_title(title: str) -> tuple[str | None, str]:
+    """Künstler und Titel, wenn sie im Videotitel stehen („Künstler - Titel“)."""
+    cleaned = _HANDLE_TAIL.sub("", _LABEL_TAIL.sub("", strip_noise(title)))
+    artist, song = split_artist_title(strip_noise(cleaned))
+    if artist and any(version_words(m.group("inner")) for m in _BRACKETS.finditer(artist)):
+        # „Song (Acoustic Cover) - Künstler“: Fassungen stehen beim Titel, nicht beim Künstler.
+        artist, song = song, artist
+    # Anführungszeichen um den ganzen Titel weglassen: „"Balloons"“ → „Balloons“
+    song = _QUOTED_START.sub(lambda m: m.group("inner"), strip_noise(song))
+    return artist, song
+
+
 def parse_video_title(title: str, channel: str | None = None) -> tuple[str | None, str]:
     """Künstler und Titel aus einem YouTube-Videotitel raten."""
-    cleaned = strip_noise(title)
-    artist, song = split_artist_title(cleaned)
-    if artist is None:
-        artist = clean_channel(channel)
-    return artist, strip_noise(song)
+    artist, song = explicit_artist_title(title)
+    return artist or clean_channel(channel), song
 
 
 def fold(text: str) -> str:

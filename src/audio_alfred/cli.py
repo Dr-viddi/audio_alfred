@@ -26,11 +26,12 @@ RESULT_MARK = {
 }
 
 
-def _label(source: str) -> str:
-    try:
-        return SOURCE_LABELS[Source(source)]
-    except ValueError:
-        return source
+SHORT_LABELS = {
+    Source.YOUTUBE: "YouTube",
+    Source.DEEZER: "Deezer",
+    Source.TELEGRAM: "Telegram",
+    Source.SHAZAM: "Shazam",
+}
 
 
 def _status_label(status: str) -> str:
@@ -49,7 +50,7 @@ def cmd_sync(cfg: Config, args: argparse.Namespace) -> int:
     try:
         print("Sammle Songs …" + ("  (Probelauf, es wird nichts gespeichert)" if args.dry_run else ""))
         reports = run_sync(cfg, db, only=only, dry_run=args.dry_run)
-        ok = _print_reports(reports, args.verbose)
+        ok = _print_reports(reports, args.verbose, args.dry_run)
 
         if args.dry_run:
             fresh = [t for r in reports for res, t in r.added if res == AddResult.NEW]
@@ -115,7 +116,7 @@ def _download(cfg: Config, db: Database, args: argparse.Namespace, only: set[Sou
     return not summary.aborted and not summary.get(Outcome.FAILED)
 
 
-def _print_reports(reports: list[SourceReport], verbose: bool) -> bool:
+def _print_reports(reports: list[SourceReport], verbose: bool, dry_run: bool) -> bool:
     """Ergebnis je Quelle ausgeben. False, wenn eine Quelle einen Fehler hatte."""
     width = max(len(SOURCE_LABELS[r.source]) for r in reports) if reports else 0
     indent = " " * (width + 6)
@@ -159,14 +160,16 @@ def _print_reports(reports: list[SourceReport], verbose: bool) -> bool:
         for source, res, track in shown:
             mark, word = RESULT_MARK[res]
             note = f"  ({word}{': ' + track.note if track.note else ''})" if word else ""
-            print(f"  {mark} [{_label(source)}] {track.display()}{note}")
+            print(f"  {mark} [{SHORT_LABELS[source]}] {track.display()}{note}")
         if len(added) > len(shown):
-            print(f"  … und {len(added) - len(shown)} weitere (alle anzeigen: uv run alfred list)")
+            command = "sync --dry-run -v" if dry_run else "list"
+            print(f"  … und {len(added) - len(shown)} weitere (alle anzeigen: uv run alfred {command})")
 
     print(
         f"\nGesamt: {totals.get(AddResult.NEW, 0)} neu · "
         f"{totals.get(AddResult.DUPLICATE, 0)} Duplikate · "
-        f"{totals.get(AddResult.REVIEW, 0)} zur Prüfung"
+        f"{totals.get(AddResult.REVIEW, 0)} zur Prüfung · "
+        f"{totals.get(AddResult.SKIPPED, 0)} übersprungen"
     )
     return not errors
 
