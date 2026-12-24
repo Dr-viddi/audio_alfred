@@ -152,7 +152,7 @@ def test_fetch_audio_errors(server, tmp_path):
 @pytest.mark.parametrize("name", ["song.opus", "song.m4a", "song.mp3"])
 def test_tags_roundtrip(media, tmp_path, name):
     path = Path(shutil.copy(media / name, tmp_path))
-    shutil.copy(media / "thumb.webp", tmp_path)
+    shutil.copy(media / "thumb.webp", tmp_path / "audio.webp")
     assert read_video_id(path) is None
     cover = dl.make_cover(tmp_path, square=True)
     write_tags(path, SongInfo("Die Ärzte", "Schrei nach Liebe", "Album", "1993"),
@@ -172,6 +172,14 @@ def test_tags_roundtrip(media, tmp_path, name):
 @pytest.fixture
 def cfg(tmp_path):
     return Config(music_dir=tmp_path / "Musik", data_dir=tmp_path / "data", download=DownloadConfig(5))
+
+
+@pytest.fixture(autouse=True)
+def temp(tmp_path, monkeypatch):
+    d = tmp_path / "temp"
+    d.mkdir()
+    monkeypatch.setattr(dl.tempfile, "tempdir", str(d))
+    return d
 
 
 @pytest.fixture
@@ -217,7 +225,7 @@ def run(cfg, db, **kw):
 
 
 @needs_ffmpeg
-def test_download_end_to_end(cfg, db, youtube):
+def test_download_end_to_end(cfg, db, youtube, temp):
     add(db, ID_A, "Peter Fox", "Haus am See")
     youtube[ID_A] = {"title": "Peter Fox - Haus am See", "artists": ["Peter Fox"], "track": "Haus am See",
                      "album": "Stadtaffe"}
@@ -228,7 +236,8 @@ def test_download_end_to_end(cfg, db, youtube):
     assert read_video_id(target) == ID_A
     (row,) = db.tracks()
     assert (row.status, row.file_path, row.album) == (Status.DOWNLOADED, str(target), "Stadtaffe")
-    assert not (cfg.data_dir / "tmp").exists()
+    assert list(temp.iterdir()) == []
+    assert [p.name for p in cfg.data_dir.iterdir()] == ["alfred.db"]  # keine Zwischendateien im Projekt
     assert sleeps == []  # nach dem letzten Song keine Pause
     assert run(cfg, db)[0].counts == {}  # zweiter Lauf: nichts zu tun
     assert youtube["calls"] == [(ID_A, False)]  # ohne Anmeldung geladen
@@ -348,14 +357,14 @@ def test_blocked_stops_without_counting(cfg, db, youtube, message):
 
 
 @needs_ffmpeg
-def test_livestream_and_interrupt(cfg, db, youtube):
+def test_livestream_and_interrupt(cfg, db, youtube, temp):
     add(db, ID_A)
     youtube[ID_A] = {"title": "A - B", "is_live": True}
     assert "Livestream" in run(cfg, db)[1][-1][1]
     youtube[ID_A] = KeyboardInterrupt()
     with pytest.raises(KeyboardInterrupt):
         run(cfg, db)
-    assert not (cfg.data_dir / "tmp").exists()
+    assert list(temp.iterdir()) == []
     assert list(cfg.music_dir.iterdir()) == []
 
 

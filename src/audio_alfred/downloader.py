@@ -1,8 +1,9 @@
 """Songs mit bekannter YouTube-ID laden, taggen und in den Musikordner legen.
 
 Es wird die beste Audiospur ohne Umwandlung gespeichert (Opus oder M4A). Jeder Song wird
-zuerst in einem Arbeitsordner fertiggestellt und erst dann in den Musikordner verschoben,
-damit dort nie halbe Dateien liegen.
+zuerst im Temp-Ordner des Systems fertiggestellt und erst dann in den Musikordner verschoben,
+damit dort nie halbe Dateien liegen. Im Projektordner wird nicht gearbeitet: Liegt er auf dem
+Desktop, melden Virenscanner sonst jede Zwischendatei.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import random
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -245,7 +247,7 @@ def fetch_audio(url: str, workdir: Path, auth: dict, accept: Callable[[dict], st
 
 def make_cover(workdir: Path, square: bool) -> bytes | None:
     """Vorschaubild als JPEG. Bei Audiospuren mit Standbild wird das Cover ausgeschnitten."""
-    images = [p for p in workdir.iterdir() if p.suffix.lower() in {".webp", ".jpg", ".jpeg", ".png"}]
+    images = [p for p in workdir.glob("audio.*") if p.suffix.lower() in {".webp", ".jpg", ".jpeg", ".png"}]
     if not images:
         return None
     out = workdir / "cover_out.jpg"
@@ -278,7 +280,8 @@ class Downloader:
         self.cfg = cfg
         self.db = db
         self.sleep = sleep
-        self.workdir = cfg.data_dir / "tmp"
+        self.tmp = ""
+        self.workdir = Path()  # für jeden Song ein eigener, leerer Ordner in tmp
         self.untracked: dict[str, Path] = {}
         # Erst ohne Konto laden: YouTube kann Konten sperren, die viel herunterladen.
         self.use_login = False
@@ -291,37 +294,39 @@ class Downloader:
         ensure_ready(self.cfg.music_dir)
         self.untracked = index_untracked_files(self.cfg.music_dir, self.db.known_files())
 
-        failures_in_a_row = 0
-        try:
-            for i, row in enumerate(rows, 1):
-                event = Event(i, len(rows), row)
-                on_event(event)
-                try:
-                    event.outcome, event.path = self._process(row)
-                    failures_in_a_row = 0
-                except Blocked as e:
-                    summary.aborted = (
-                        f"YouTube bremst gerade aus ({e}). Warte eine Stunde und starte dann neu, "
-                        "es geht an derselben Stelle weiter."
-                    )
-                    break
-                except (FetchError, MutagenError, OSError, ValueError) as e:
-                    event.outcome, event.message = Outcome.FAILED, str(e)
-                    self.db.mark_failed(row.id, str(e))
-                    failures_in_a_row += 1
-                summary.add(event.outcome)
-                on_event(event)
-                if failures_in_a_row >= MAX_CONSECUTIVE_FAILURES:
-                    summary.aborted = (
-                        f"{failures_in_a_row} Fehler hintereinander. Meist hilft ein Update: "
-                        "update.bat ausführen, danach: uv run alfred sync --retry-failed"
-                    )
-                    break
-                if i < len(rows) and event.outcome != Outcome.EXISTS:
-                    self.sleep(self.cfg.download.pause_seconds * random.uniform(0.6, 1.4))
-        finally:
-            shutil.rmtree(self.workdir, ignore_errors=True)
+        with tempfile.TemporaryDirectory(prefix="audio_alfred_", ignore_cleanup_errors=True) as tmp:
+            self.tmp = tmp
+            self._run_all(rows, on_event, summary)
         return summary
+
+    def _run_all(self, rows: list[TrackRow], on_event: Callable[[Event], None], summary: Summary) -> None:
+        failures_in_a_row = 0
+        for i, row in enumerate(rows, 1):
+            event = Event(i, len(rows), row)
+            on_event(event)
+            try:
+                event.outcome, event.path = self._process(row)
+                failures_in_a_row = 0
+            except Blocked as e:
+                summary.aborted = (
+                    f"YouTube bremst gerade aus ({e}). Warte eine Stunde und starte dann neu, "
+                    "es geht an derselben Stelle weiter."
+                )
+                break
+            except (FetchError, MutagenError, OSError, ValueError) as e:
+                event.outcome, event.message = Outcome.FAILED, str(e)
+                self.db.mark_failed(row.id, str(e))
+                failures_in_a_row += 1
+            summary.add(event.outcome)
+            on_event(event)
+            if failures_in_a_row >= MAX_CONSECUTIVE_FAILURES:
+                summary.aborted = (
+                    f"{failures_in_a_row} Fehler hintereinander. Meist hilft ein Update: "
+                    "update.bat ausführen, danach: uv run alfred sync --retry-failed"
+                )
+                break
+            if i < len(rows) and event.outcome != Outcome.EXISTS:
+                self.sleep(self.cfg.download.pause_seconds * random.uniform(0.6, 1.4))
 
     def _process(self, row: TrackRow) -> tuple[Outcome, Path | None]:
         if path := self.untracked.pop(row.youtube_id, None):
@@ -399,6 +404,7 @@ class Downloader:
             raise
 
     def _fetch_once(self, url: str, auth: dict, accept: Callable[[dict], str | None]) -> Path | None:
-        shutil.rmtree(self.workdir, ignore_errors=True)
-        self.workdir.mkdir(parents=True, exist_ok=True)
+        if self.workdir != Path():
+            shutil.rmtree(self.workdir, ignore_errors=True)
+        self.workdir = Path(tempfile.mkdtemp(dir=self.tmp))
         return fetch_audio(url, self.workdir, auth, accept)
