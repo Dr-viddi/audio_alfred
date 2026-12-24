@@ -289,6 +289,24 @@ class Database:
             (Status.FAILED, error, track_id),
         )
 
+    def promote_duplicate(self, track_id: int) -> int | None:
+        """Ein Song ist nicht ladbar: sein erstes Duplikat mit YouTube-ID springt ein."""
+        row = self.conn.execute(
+            "SELECT id FROM tracks WHERE duplicate_of = ? AND status = ? AND youtube_id IS NOT NULL "
+            "ORDER BY id LIMIT 1",
+            (track_id, Status.DUPLICATE),
+        ).fetchone()
+        if not row:
+            return None
+        new_id = row["id"]
+        self.conn.execute(
+            "UPDATE tracks SET status = ?, duplicate_of = NULL WHERE id = ?", (Status.NEW, new_id)
+        )
+        self.conn.execute(
+            "UPDATE tracks SET duplicate_of = ? WHERE duplicate_of = ?", (new_id, track_id)
+        )
+        return new_id
+
     def reset_failed(self) -> int:
         """Alle fehlgeschlagenen Songs wieder freigeben."""
         return self.conn.execute(

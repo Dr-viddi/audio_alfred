@@ -165,8 +165,6 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
    ansehen, YouTube-Links aus Telegram). Dazu `alfred check` und `update.bat`.
 3. **Abgleich:** Deezer, Shazam und Telegram-Text bei YouTube Music suchen, Bewertung,
    Prüfliste.
-   Offen dabei: Schlägt ein Song endgültig fehl, soll sein Duplikat aus einer anderen
-   Quelle einspringen.
 4. **Feinschliff** nach den ersten echten Läufen.
 5. **Später, optional:** Telegram-Bot mit sofortiger Rückmeldung (braucht einen Rechner,
    der immer an ist), einheitliche Lautstärke (ReplayGain), bei Musikvideos die

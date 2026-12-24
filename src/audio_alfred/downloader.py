@@ -316,6 +316,8 @@ class Downloader:
             except (FetchError, MutagenError, OSError, ValueError) as e:
                 event.outcome, event.message = Outcome.FAILED, str(e)
                 self.db.mark_failed(row.id, str(e))
+                if row.attempts + 1 >= MAX_ATTEMPTS:
+                    self.db.promote_duplicate(row.id)  # wird beim nächsten Lauf geladen
                 failures_in_a_row += 1
             summary.add(event.outcome)
             on_event(event)

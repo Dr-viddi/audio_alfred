@@ -319,6 +319,20 @@ def test_failures_are_retried_then_given_up(cfg, db, youtube):
 
 
 @needs_ffmpeg
+def test_duplicate_steps_in_when_original_is_gone(cfg, db, youtube):
+    for i in (ID_A, ID_B, ID_C):
+        add(db, i, "A", "B")
+    youtube[ID_A] = FetchError("Video unavailable")
+    youtube[ID_B] = {"title": "A - B"}
+    for _ in range(MAX_ATTEMPTS):
+        assert run(cfg, db)[0].counts == {Outcome.FAILED: 1}
+    assert run(cfg, db)[0].counts == {Outcome.DOWNLOADED: 1}
+    first, second, third = db.tracks()
+    assert [r.status for r in (first, second, third)] == [Status.FAILED, Status.DOWNLOADED, Status.DUPLICATE]
+    assert third.duplicate_of == second.id
+
+
+@needs_ffmpeg
 def test_stops_after_many_failures_and_new_songs_come_first(cfg, db, youtube):
     ids = [f"{i:011d}" for i in range(8)]
     for i in ids:

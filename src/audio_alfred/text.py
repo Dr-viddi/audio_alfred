@@ -104,7 +104,14 @@ def explicit_artist_title(title: str) -> tuple[str | None, str]:
 def parse_video_title(title: str, channel: str | None = None) -> tuple[str | None, str]:
     """Künstler und Titel aus einem YouTube-Videotitel raten."""
     artist, song = explicit_artist_title(title)
-    return artist or clean_channel(channel), song
+    if artist:
+        return artist, song
+    artist = clean_channel(channel)
+    # „Künstler | Song“ auf dem Kanal des Künstlers
+    left, sep, right = song.partition(" | ")
+    if sep and artist and right.strip() and fold(left) == fold(artist):
+        return left.strip(), right.strip()
+    return artist, song
 
 
 def fold(text: str) -> str:

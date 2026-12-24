@@ -33,6 +33,8 @@ from audio_alfred.text import clean_channel, dedup_key, parse_video_title, strip
          ("Electric Callboy", "CRAWLING by LINKIN PARK (Acoustic Cover)")),
         ("Natalia Sarsgård - While your lips are still red (Nightwish | NFM 2025 | Live at Kitee Sali)", "x",
          ("Natalia Sarsgård", "While your lips are still red (Nightwish | NFM 2025 | Live at Kitee Sali)")),
+        ("Passenger | It Was Gonna Be You (Official Video)", "Passenger", ("Passenger", "It Was Gonna Be You")),
+        ("Session | Berlin", "Passenger", ("Passenger", "Session | Berlin")),
         ("In Extremo - Feine Seele (feat. Doro)", "x", ("In Extremo", "Feine Seele (feat. Doro)")),
     ],
 )
