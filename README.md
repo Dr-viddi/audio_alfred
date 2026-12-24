@@ -22,7 +22,6 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [P
    cd D:\
    git clone https://github.com/Dr-viddi/audio_alfred.git
    cd audio_alfred
-   git checkout claude/stoic-newton-1je1oe
    ```
 
 3. **Einstellungen:** `config.example.toml` nach `config.toml` kopieren und anpassen:
