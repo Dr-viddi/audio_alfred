@@ -19,9 +19,9 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [P
    Danach PowerShell schließen und neu öffnen. Um Python und alles Weitere kümmert
    sich `uv` beim ersten Start.
 
-2. **Projekt holen:**
+2. **Projekt holen:** Im Explorer den Ordner öffnen, in dem das Projekt liegen soll (z. B.
+   „Projekte“), oben in die Adresszeile `powershell` tippen und Enter drücken. Dann:
    ```powershell
-   cd D:\
    git clone https://github.com/Dr-viddi/audio_alfred.git
    cd audio_alfred
    ```
