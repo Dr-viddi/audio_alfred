@@ -1,4 +1,10 @@
-import type { ReviewItem, Settings, Song, SyncStatus } from "../../src/api/generated/types.gen.ts";
+import type {
+  FailedSong,
+  ReviewItem,
+  Settings,
+  Song,
+  SyncStatus,
+} from "../../src/api/generated/types.gen.ts";
 
 // Synthetic data only.
 
@@ -27,8 +33,30 @@ export const idle: SyncStatus = {
   downloaded: songs.length,
   waiting: 0,
   review: 2,
+  failed: 0,
   last_result: null,
 };
+
+export const failed: FailedSong[] = [
+  {
+    id: 20,
+    artist: "Testband",
+    title: "Verschwundener Song",
+    source: "youtube",
+    reason: "YouTube zeigt dieses Video nicht mehr.",
+    video_url: "https://www.youtube.com/watch?v=ccccccccccc",
+    next_step: "replace",
+  },
+  {
+    id: 21,
+    artist: null,
+    title: "Störrischer Song",
+    source: "telegram",
+    reason: "HTTP Error 500",
+    video_url: "https://www.youtube.com/watch?v=ddddddddddd",
+    next_step: "none",
+  },
+];
 
 export const review: ReviewItem[] = [
   {

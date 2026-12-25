@@ -11,11 +11,12 @@ from pathlib import Path
 from . import __version__
 from .config import DEFAULT_CONFIG_NAME, Config, ConfigError, load_config
 from .db import AddResult, Candidate, Database, TrackRow
-from .downloader import MAX_ATTEMPTS, Downloader, Event, Outcome, SetupError
+from .downloader import MAX_ATTEMPTS, Event, Outcome, SetupError, Summary
 from .lock import sync_lock
-from .matcher import MatchOutcome, match_all, ytmusic_search
+from .matcher import MatchOutcome, MatchSummary, ytmusic_search
 from .models import SOURCE_LABELS, STATUS_LABELS, Source, Status
 from .net import make_session
+from .pipeline import load_songs
 from .sync import SourceReport, run_sync
 
 MAX_LISTED = 40
@@ -63,7 +64,14 @@ def _sync(cfg: Config, args: argparse.Namespace) -> int:
 
         if args.dry_run:
             fresh = [t for r in reports for res, t in r.added if res == AddResult.NEW]
-            open_songs = len(db.pending_downloads(MAX_ATTEMPTS, only)) + len(db.pending_matches(only))
+            open_songs = sum(
+                len(rows)
+                for rows in (
+                    db.pending_downloads(MAX_ATTEMPTS, only),
+                    db.pending_matches(only),
+                    db.pending_replacements(only),
+                )
+            )
             print(
                 "Probelauf: Es wurde nichts gespeichert. "
                 f"Ein echter Lauf würde bis zu {open_songs + len(fresh)} Songs laden."
@@ -71,8 +79,7 @@ def _sync(cfg: Config, args: argparse.Namespace) -> int:
             return 0 if ok else 1
 
         if not args.no_download:
-            ok = _match(db, only, args.limit) and ok
-            ok = _download(cfg, db, args, only) and ok
+            ok = _load(cfg, db, args, only) and ok
         waiting = len(db.tracks(status=Status.REVIEW))
         if waiting:
             print(f"{waiting} Songs warten auf deine Entscheidung: uv run alfred review")
@@ -81,14 +88,26 @@ def _sync(cfg: Config, args: argparse.Namespace) -> int:
         db.close()
 
 
-def _match(db: Database, only: set[Source] | None, limit: int | None) -> bool:
-    """Songs ohne YouTube-Link bei YouTube Music suchen."""
-    rows = db.pending_matches(only, limit)
-    if not rows:
-        return True
-    print(f"\nSuche {len(rows)} Songs bei YouTube Music …  (Abbrechen mit Strg+C, der Stand bleibt erhalten)")
+class ConsoleListener:
+    """Schreibt den Fortschritt von Abgleich und Download in die Konsole."""
 
-    def on_result(i: int, total: int, row: TrackRow, outcome: MatchOutcome | None, best: Candidate | None) -> None:
+    def __init__(self, music_dir: Path):
+        self.music_dir = music_dir
+        self.ok = True
+        self.idle = True
+        self._open_line = False
+
+    def matching(self, rows: list[TrackRow], replacements: int) -> None:
+        self.idle = False
+        extra = f", davon {replacements} Ersatz für nicht mehr verfügbare Videos" if replacements else ""
+        print(
+            f"\nSuche {len(rows)} Songs bei YouTube Music{extra} …  "
+            "(Abbrechen mit Strg+C, der Stand bleibt erhalten)"
+        )
+
+    def matched(
+        self, i: int, total: int, row: TrackRow, outcome: MatchOutcome | None, best: Candidate | None
+    ) -> None:
         text = {
             MatchOutcome.MATCHED: "gefunden",
             MatchOutcome.DUPLICATE: "= Duplikat",
@@ -97,60 +116,71 @@ def _match(db: Database, only: set[Source] | None, limit: int | None) -> bool:
         }[outcome]
         print(f"  [{i}/{total}] {row.display()} … {text}")
 
-    summary = match_all(db, rows, ytmusic_search(), on_result)
-    print(
-        f"Abgleich: {summary.get(MatchOutcome.MATCHED)} gefunden · "
-        f"{summary.get(MatchOutcome.DUPLICATE)} Duplikate · {summary.get(MatchOutcome.REVIEW)} unsicher"
-    )
-    if summary.errors:
-        stopped = "Abgleich vorzeitig beendet. " if summary.aborted else ""
-        print(f"{stopped}YouTube Music hat nicht richtig geantwortet: {summary.last_error}")
-        print("Beim nächsten Lauf geht es weiter. Bleibt der Fehler, update.bat ausführen.")
-    return not summary.errors
+    def match_done(self, summary: MatchSummary) -> None:
+        print(
+            f"Abgleich: {summary.get(MatchOutcome.MATCHED)} gefunden · "
+            f"{summary.get(MatchOutcome.DUPLICATE)} Duplikate · {summary.get(MatchOutcome.REVIEW)} unsicher"
+        )
+        if summary.errors:
+            self.ok = False
+            stopped = "Abgleich vorzeitig beendet. " if summary.aborted else ""
+            print(f"{stopped}YouTube Music hat nicht richtig geantwortet: {summary.last_error}")
+            print("Beim nächsten Lauf geht es weiter. Bleibt der Fehler, update.bat ausführen.")
 
+    def downloading(self, rows: list[TrackRow]) -> None:
+        self.idle = False
+        print(
+            f"\nLade {len(rows)} Songs nach {self.music_dir} …  "
+            "(Abbrechen mit Strg+C, der Stand bleibt erhalten)"
+        )
 
-def _download(cfg: Config, db: Database, args: argparse.Namespace, only: set[Source] | None) -> bool:
-    if args.retry_failed:
-        db.reset_failed()
-    rows = db.pending_downloads(MAX_ATTEMPTS, only, args.limit)
-    if not rows:
-        print("\nNichts zu laden.")
-        return True
-
-    print(f"\nLade {len(rows)} Songs nach {cfg.music_dir} …  (Abbrechen mit Strg+C, der Stand bleibt erhalten)")
-    open_line = False
-
-    def on_event(e: Event) -> None:
-        nonlocal open_line
-        if e.outcome is None:
-            print(f"  [{e.index}/{e.total}] {e.row.display()} … ", end="", flush=True)
-            open_line = True
+    def download_event(self, event: Event) -> None:
+        if event.outcome is None:
+            print(f"  [{event.index}/{event.total}] {event.row.display()} … ", end="", flush=True)
+            self._open_line = True
             return
-        open_line = False
-        match e.outcome:
+        self._open_line = False
+        match event.outcome:
             case Outcome.DOWNLOADED:
-                print(f"OK ({e.path.suffix[1:]}, {e.path.stat().st_size / 1_000_000:.1f} MB)")
+                size = event.path.stat().st_size / 1_000_000
+                print(f"OK ({event.path.suffix[1:]}, {size:.1f} MB)")
             case Outcome.EXISTS:
                 print("OK (war schon da)")
             case Outcome.DUPLICATE:
                 print("= Duplikat, übersprungen")
             case Outcome.FAILED:
-                print(f"FEHLER: {e.message}")
+                print(f"FEHLER: {event.message}")
 
-    try:
-        summary = Downloader(cfg, db).run(rows, on_event)
-    finally:
-        if open_line:
+    def download_done(self, summary: Summary) -> None:
+        self.close_line()
+        print(
+            f"\nFertig: {summary.get(Outcome.DOWNLOADED)} geladen · {summary.get(Outcome.EXISTS)} schon da · "
+            f"{summary.get(Outcome.DUPLICATE)} Duplikate · {summary.get(Outcome.FAILED)} fehlgeschlagen"
+        )
+        if summary.aborted:
+            self.ok = False
+            print(f"Vorzeitig beendet: {summary.aborted}")
+
+    def close_line(self) -> None:
+        if self._open_line:
             print()
-    print(
-        f"\nFertig: {summary.get(Outcome.DOWNLOADED)} geladen · {summary.get(Outcome.EXISTS)} schon da · "
-        f"{summary.get(Outcome.DUPLICATE)} Duplikate · {summary.get(Outcome.FAILED)} fehlgeschlagen"
-    )
-    if summary.aborted:
-        print(f"Vorzeitig beendet: {summary.aborted}")
-    elif summary.get(Outcome.FAILED):
-        print(f"Fehlgeschlagene Songs werden beim nächsten Lauf noch einmal versucht (höchstens {MAX_ATTEMPTS}-mal).")
-    return not summary.aborted and not summary.get(Outcome.FAILED)
+            self._open_line = False
+
+
+def _load(cfg: Config, db: Database, args: argparse.Namespace, only: set[Source] | None) -> bool:
+    if args.retry_failed:
+        db.reset_failed()
+    listener = ConsoleListener(cfg.music_dir)
+    try:
+        load_songs(cfg, db, ytmusic_search, listener, only=only, limit=args.limit)
+    finally:
+        listener.close_line()
+    if listener.idle:
+        print("\nNichts zu laden.")
+    failed = len(db.tracks(status=Status.FAILED))
+    if failed:
+        print(f"{failed} Songs konnten nicht geladen werden. Gründe: uv run alfred list --status failed")
+    return listener.ok and not failed
 
 
 def _print_reports(reports: list[SourceReport], verbose: bool, dry_run: bool) -> bool:
@@ -297,6 +327,8 @@ def cmd_list(cfg: Config, args: argparse.Namespace) -> int:
     for r in rows:
         note = f"  ({r.note})" if r.note else ""
         dup = f"  (wie #{r.duplicate_of})" if r.duplicate_of else ""
+        if r.status == Status.FAILED and r.youtube_id:
+            note += f"  https://youtu.be/{r.youtube_id}"
         print(f"#{r.id:<5} {r.source:<8} {_status_label(r.status):<13} {r.display()}{dup}{note}")
     print(f"{len(rows)} Einträge")
     return 0

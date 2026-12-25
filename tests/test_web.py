@@ -143,16 +143,39 @@ def test_sync_reports_progress_and_can_be_stopped(client, sources, monkeypatch):
     assert status["last_result"]["stopped"] is True and status["last_result"]["downloaded"] == 1
 
 
-def test_sync_reports_problems(client, sources, monkeypatch):
+def test_songs_without_replacement_go_to_review(client, sources, monkeypatch):
     def broken(self, row):
         raise dl.FetchError("Video unavailable")
 
     monkeypatch.setattr(dl.Downloader, "_process", broken)
     client.post("/api/sync/start")
     client.app.state.alfred.job.wait(5)
-    problems = client.get("/api/sync").json()["last_result"]["problems"]
-    # Deezer-ID fehlt in der Vorlage: ausgeschaltet, kein Fehler
-    assert problems == [{"subject": f"LEA - Song {i}", "message": "Video unavailable"} for i in range(3)]
+    # Kein sicherer Ersatz: Die Songs stehen auf der Prüfliste. Der Lauf selbst war in Ordnung,
+    # auch ohne Deezer-ID.
+    status = client.get("/api/sync").json()
+    assert status["last_result"]["problems"] == []
+    assert (status["review"], status["failed"], status["waiting"]) == (3, 0, 0)
+    item = client.get("/api/review").json()[0]
+    assert item["note"].startswith("Dein Video ist nicht mehr verfügbar")
+
+
+def test_failed_songs_and_retry(client, db):
+    for i, (message, attempts) in enumerate([
+        ("Video unavailable. This video is not available", 1), ("HTTP Error 500", 1), ("HTTP Error 500", 3),
+    ]):
+        db.add_track(youtube_track(f"{i:011d}", title=f"Song {i}"))
+        for _ in range(attempts):
+            db.mark_failed(i + 1, message)
+    db.give_up_video(1)
+    failed = client.get("/api/failed").json()
+    assert [f["next_step"] for f in failed] == ["replace", "retry", "none"]
+    assert failed[0]["reason"].startswith("YouTube zeigt dieses Video nicht mehr")
+    assert failed[1]["reason"] == "HTTP Error 500."
+    assert failed[0]["video_url"] == "https://www.youtube.com/watch?v=00000000000"
+    assert client.get("/api/sync").json()["failed"] == 3
+    assert client.post("/api/failed/retry").status_code == 204
+    status = client.get("/api/sync").json()
+    assert (status["failed"], status["waiting"]) == (0, 3)
 
 
 def test_only_one_sync_at_a_time(client, sources, tmp_path):

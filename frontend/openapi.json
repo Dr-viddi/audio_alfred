@@ -177,6 +177,40 @@
         }
       }
     },
+    "/api/failed": {
+      "get": {
+        "summary": "List Failed Songs",
+        "operationId": "list_failed_songs",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FailedSong"
+                  },
+                  "type": "array",
+                  "title": "Response List Failed Songs"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/failed/retry": {
+      "post": {
+        "summary": "Retry Failed Songs",
+        "description": "Alle noch einmal mit ihrem ursprünglichen Video versuchen, beim nächsten Sync.",
+        "operationId": "retry_failed_songs",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
     "/api/review": {
       "get": {
         "summary": "List Review",
@@ -664,6 +698,67 @@
         ],
         "title": "ErrorMessage"
       },
+      "FailedSong": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "youtube",
+              "deezer",
+              "telegram",
+              "shazam"
+            ],
+            "title": "Source"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "video_url": {
+            "type": "string",
+            "title": "Video Url"
+          },
+          "next_step": {
+            "type": "string",
+            "enum": [
+              "retry",
+              "replace",
+              "none"
+            ],
+            "title": "Next Step"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "artist",
+          "title",
+          "source",
+          "reason",
+          "video_url",
+          "next_step"
+        ],
+        "title": "FailedSong"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1133,6 +1228,10 @@
             "type": "integer",
             "title": "Review"
           },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
           "last_result": {
             "anyOf": [
               {
@@ -1154,6 +1253,7 @@
           "downloaded",
           "waiting",
           "review",
+          "failed",
           "last_result"
         ],
         "title": "SyncStatus"

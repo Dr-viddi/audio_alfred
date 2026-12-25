@@ -1,6 +1,6 @@
 import pytest
 
-from audio_alfred.text import clean_channel, dedup_key, parse_video_title, strip_noise
+from audio_alfred.text import clean_channel, dedup_key, parse_video_title, strip_noise, version_words
 
 
 @pytest.mark.parametrize(
@@ -67,3 +67,16 @@ def test_dedup_key_keeps_remix_apart():
 def test_dedup_key_folds_accents_and_case():
     assert dedup_key("Beyoncé", "Halo") == dedup_key("BEYONCE", "halo")
     assert dedup_key(None, "x") is None
+
+
+@pytest.mark.parametrize(("title", "expected"), [
+    ("In Your Arms (Duett Version)", {"duett", "version"}),
+    ("Dein Hurra (Akustikversion)", {"akustik"}),
+    ("Shake It Off (Taylor's Version)", {"taylor's", "version"}),
+    ("Levels (Radio Edit)", {"edit"}),
+    ("Can We Start Again (Original Mix)", {"mix"}),
+    ("The Version of Me", {"version"}),
+    ("Leiser", set()),
+])
+def test_version_words(title, expected):
+    assert version_words(title) == expected

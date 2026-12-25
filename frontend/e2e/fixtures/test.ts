@@ -8,6 +8,7 @@ class MockApi {
   songs = data.songs;
   sync = data.idle;
   review = data.review;
+  failed: typeof data.failed = [];
   settings = data.settings;
   readonly requests: { path: string; body: unknown }[] = [];
   private readonly custom = new Map<string, Handler>();
@@ -33,6 +34,7 @@ class MockApi {
       "GET /api/songs": this.songs,
       "GET /api/sync": this.sync,
       "GET /api/review": this.review,
+      "GET /api/failed": this.failed,
       "GET /api/settings": this.settings,
     };
     if (key in answers) {

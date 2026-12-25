@@ -303,18 +303,20 @@ def test_lost_database_does_not_download_again(cfg, db, youtube, media):
 
 @needs_ffmpeg
 def test_failures_are_retried_then_given_up(cfg, db, youtube):
+    error = "HTTP Error 500: Internal Server Error"
     add(db, ID_A)
     add(db, ID_B)
-    youtube[ID_A] = FetchError("Video unavailable")
+    youtube[ID_A] = FetchError(error)
     youtube[ID_B] = {"title": "A - B"}
     summary, events, _ = run(cfg, db)
     assert summary.counts == {Outcome.FAILED: 1, Outcome.DOWNLOADED: 1}
-    assert (Outcome.FAILED, "Video unavailable") in events
+    assert (Outcome.FAILED, error) in events
+    assert db.pending_replacements() == []  # vielleicht nur ein Aussetzer
     for _ in range(MAX_ATTEMPTS - 1):
         assert run(cfg, db)[0].get(Outcome.FAILED) == 1
     assert run(cfg, db)[0].counts == {}
-    assert db.tracks(status=Status.FAILED)[0].note == "Video unavailable"
-    assert db.reset_failed() == 1
+    assert [r.note for r in db.pending_replacements()] == [error]
+    assert db.reset_failed() == 1 and db.dead_video_ids() == set()
     assert run(cfg, db)[0].get(Outcome.FAILED) == 1
 
 
@@ -324,12 +326,35 @@ def test_duplicate_steps_in_when_original_is_gone(cfg, db, youtube):
         add(db, i, "A", "B")
     youtube[ID_A] = FetchError("Video unavailable")
     youtube[ID_B] = {"title": "A - B"}
-    for _ in range(MAX_ATTEMPTS):
-        assert run(cfg, db)[0].counts == {Outcome.FAILED: 1}
+    summary, _, _ = run(cfg, db)
+    assert summary.counts == {Outcome.FAILED: 1} and summary.promoted == {2}
     assert run(cfg, db)[0].counts == {Outcome.DOWNLOADED: 1}
     first, second, third = db.tracks()
-    assert [r.status for r in (first, second, third)] == [Status.FAILED, Status.DOWNLOADED, Status.DUPLICATE]
-    assert third.duplicate_of == second.id
+    assert [r.status for r in (first, second, third)] == [Status.DUPLICATE, Status.DOWNLOADED, Status.DUPLICATE]
+    assert first.duplicate_of == third.duplicate_of == second.id
+
+
+@needs_ffmpeg
+def test_dead_duplicates_do_not_step_in_again(cfg, db, youtube):
+    for i in (ID_A, ID_B):
+        add(db, i, "A", "B")
+        youtube[i] = FetchError("Video unavailable")
+    run(cfg, db)
+    run(cfg, db)
+    first, second = db.tracks()
+    assert (first.status, second.status) == (Status.DUPLICATE, Status.FAILED)
+    assert [r.id for r in db.pending_replacements()] == [second.id]
+    assert run(cfg, db)[0].counts == {}
+
+
+@needs_ffmpeg
+def test_mass_failure_is_not_blamed_on_the_videos(cfg, db, youtube):
+    """Fällt alles aus, liegt es an YouTube oder yt-dlp. Dann wird nichts ersetzt."""
+    for i in range(6):
+        add(db, f"{i:011d}")
+        youtube[f"{i:011d}"] = FetchError("Video unavailable. This video is not available")
+    assert run(cfg, db)[0].aborted
+    assert db.dead_video_ids() == set() and db.pending_replacements() == []
 
 
 @needs_ffmpeg
@@ -424,9 +449,11 @@ def test_cli_sync_downloads(tmp_path, youtube, monkeypatch, capsys):
     assert f"[1/1] A - {ID_A} … OK (opus" in out and "1 geladen" in out
     assert "[1/1] X - Y … ? unsicher" in out and "1 Songs warten auf deine Entscheidung" in out
 
-    assert cli.main(args) == 1
+    assert cli.main(args) == 0  # nicht mehr verfügbar: kein Ersatz gefunden, also entscheidest du
     out = capsys.readouterr().out
     assert "FEHLER: Video unavailable" in out and "1 fehlgeschlagen" in out
+    assert "Suche 1 Songs bei YouTube Music, davon 1 Ersatz" in out
+    assert "2 Songs warten auf deine Entscheidung" in out
     assert [p.name for p in (tmp_path / "Musik").iterdir()] == ["Peter Fox - Haus am See.opus"]
 
 

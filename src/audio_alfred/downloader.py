@@ -11,7 +11,6 @@ from __future__ import annotations
 import logging
 import os
 import random
-import re
 import shutil
 import subprocess
 import tempfile
@@ -26,6 +25,7 @@ from mutagen import MutagenError
 
 from .config import Config
 from .db import Database, TrackRow
+from .failures import is_blocked, is_unavailable, needs_login
 from .naming import file_stem
 from .net import TIMEOUT, make_session
 from .sources.youtube import error_text, ydl_auth_options
@@ -43,17 +43,6 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3  # danach wird ein Song nur noch mit --retry-failed versucht
 MAX_CONSECUTIVE_FAILURES = 5  # dann stimmt etwas Grundsätzliches nicht
-
-# YouTube bremst uns aus: aufhören statt weiter anklopfen.
-_BLOCKED = re.compile(
-    r"not a bot|HTTP Error 429|too many requests|rate.?limited|try again later", re.IGNORECASE
-)
-# Mit den Browser-Cookies könnte es klappen.
-_NEEDS_LOGIN = re.compile(
-    r"not a bot|confirm your age|age.restricted|sign in|log ?in|private video|members.only"
-    r"|join this channel",
-    re.IGNORECASE,
-)
 
 
 class SetupError(Exception):
@@ -89,6 +78,7 @@ class Event:
 class Summary:
     counts: dict[Outcome, int] = field(default_factory=dict)
     aborted: str | None = None
+    promoted: set[int] = field(default_factory=set)  # Duplikate, die eingesprungen sind
 
     def add(self, outcome: Outcome) -> None:
         self.counts[outcome] = self.counts.get(outcome, 0) + 1
@@ -314,7 +304,9 @@ class Downloader:
         summary: Summary,
         should_stop: Callable[[], bool],
     ) -> None:
-        failures_in_a_row = 0
+        # Fehler seit dem letzten Erfolg. Erst wenn danach wieder etwas klappt, liegt es sicher
+        # am Video und nicht an YouTube oder yt-dlp, und es darf ersetzt werden.
+        failing: list[tuple[TrackRow, str]] = []
         for i, row in enumerate(rows, 1):
             if should_stop():
                 break
@@ -322,7 +314,9 @@ class Downloader:
             on_event(event)
             try:
                 event.outcome, event.path = self._process(row)
-                failures_in_a_row = 0
+                if event.outcome != Outcome.EXISTS:  # dafür wird YouTube nicht immer gefragt
+                    self._give_up(failing, summary)
+                    failing = []
             except Blocked as e:
                 summary.aborted = (
                     f"YouTube bremst gerade aus ({e}). Warte eine Stunde und starte dann neu, "
@@ -332,19 +326,26 @@ class Downloader:
             except (FetchError, MutagenError, OSError, ValueError) as e:
                 event.outcome, event.message = Outcome.FAILED, str(e)
                 self.db.mark_failed(row.id, str(e))
-                if row.attempts + 1 >= MAX_ATTEMPTS:
-                    self.db.promote_duplicate(row.id)  # wird beim nächsten Lauf geladen
-                failures_in_a_row += 1
+                failing.append((row, str(e)))
             summary.add(event.outcome)
             on_event(event)
-            if failures_in_a_row >= MAX_CONSECUTIVE_FAILURES:
+            if len(failing) >= MAX_CONSECUTIVE_FAILURES:
                 summary.aborted = (
-                    f"{failures_in_a_row} Fehler hintereinander. Meist hilft ein Update: "
+                    f"{len(failing)} Fehler hintereinander. Meist hilft ein Update: "
                     "update.bat ausführen, danach: uv run alfred sync --retry-failed"
                 )
                 break
             if i < len(rows) and event.outcome != Outcome.EXISTS:
                 self.sleep(self.cfg.download.pause_seconds * random.uniform(0.6, 1.4))
+        if not summary.aborted:
+            self._give_up(failing, summary)
+
+    def _give_up(self, failed: list[tuple[TrackRow, str]], summary: Summary) -> None:
+        for row, message in failed:
+            if is_unavailable(message) or row.attempts + 1 >= MAX_ATTEMPTS:
+                promoted = self.db.give_up_video(row.id)
+                if promoted is not None:
+                    summary.promoted.add(promoted)
 
     def _process(self, row: TrackRow) -> tuple[Outcome, Path | None]:
         if path := self.untracked.pop(row.youtube_id, None):
@@ -365,8 +366,8 @@ class Downloader:
             square = is_art_track(info)
             duration = int(info["duration"]) if info.get("duration") else None
             if row.has_own_metadata:
-                year = song_info(info)[0].year if square else None
-                song, certain = SongInfo(row.artist, row.title, row.album, year), True
+                meta = song_info(info)[0] if square else SongInfo(None, None)
+                song, certain = SongInfo(row.artist, row.title, row.album or meta.album, meta.year), True
             else:
                 song, certain = song_info(info)
             if certain:
@@ -426,17 +427,17 @@ class Downloader:
             try:
                 return self._fetch_once(url, {}, accept)
             except FetchError as e:
-                if not _NEEDS_LOGIN.search(str(e)):
-                    if _BLOCKED.search(str(e)):
+                if not needs_login(str(e)):
+                    if is_blocked(str(e)):
                         raise Blocked(str(e)) from e
                     raise
                 log.info("%s: neuer Versuch mit Anmeldung (%s)", video_id, e)
                 # Hält YouTube uns für einen Bot, gilt das auch für alle weiteren Songs.
-                self.use_login = bool(_BLOCKED.search(str(e)))
+                self.use_login = is_blocked(str(e))
         try:
             return self._fetch_once(url, ydl_auth_options(self.cfg.youtube), accept)
         except FetchError as e:
-            if _BLOCKED.search(str(e)):
+            if is_blocked(str(e)):
                 raise Blocked(str(e)) from e
             raise
 

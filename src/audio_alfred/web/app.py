@@ -22,6 +22,7 @@ from ..check import run_checks
 from ..config import Config, load_config
 from ..db import Candidate, Database, TrackRow
 from ..downloader import MAX_ATTEMPTS
+from ..failures import explain
 from ..links import LinkKind, parse_message
 from ..matcher import SearchFn, differences, find_candidates, ytmusic_search
 from ..models import Source, Status
@@ -162,8 +163,9 @@ def _sync_status(state: AppState, db: Database) -> s.SyncStatus:
         index=p.index,
         total=p.total,
         downloaded=counts.get(Status.DOWNLOADED, 0),
-        waiting=len(db.pending_downloads(MAX_ATTEMPTS)) + len(db.pending_matches()),
+        waiting=counts.get(Status.NEW, 0),
         review=counts.get(Status.REVIEW, 0),
+        failed=counts.get(Status.FAILED, 0),
         last_result=s.SyncResult(
             downloaded=last.downloaded,
             stopped=last.stopped,
@@ -189,6 +191,32 @@ def start_sync(state: State, db: Db) -> s.SyncStatus:
 def stop_sync(state: State, db: Db) -> s.SyncStatus:
     state.job.stop()
     return _sync_status(state, db)
+
+
+# --- Fehlgeschlagene Songs ---------------------------------------------------
+
+
+@api.get("/failed")
+def list_failed_songs(db: Db) -> list[s.FailedSong]:
+    dead = db.dead_video_ids()
+    return [
+        s.FailedSong(
+            id=r.id,
+            artist=r.artist,
+            title=r.title or r.display(),
+            source=r.source,
+            reason=explain(r.note),
+            video_url=f"https://www.youtube.com/watch?v={r.youtube_id}",
+            next_step="replace" if r.youtube_id in dead else "retry" if r.attempts < MAX_ATTEMPTS else "none",
+        )
+        for r in db.tracks(status=Status.FAILED)
+    ]
+
+
+@api.post("/failed/retry", status_code=204)
+def retry_failed_songs(db: Db) -> None:
+    """Alle noch einmal mit ihrem ursprünglichen Video versuchen, beim nächsten Sync."""
+    db.reset_failed()
 
 
 # --- Prüfliste ---------------------------------------------------------------

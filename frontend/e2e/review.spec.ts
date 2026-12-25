@@ -12,6 +12,7 @@ test("decides songs one after the other", async ({ page, api }) => {
   await page.goto("/pruefliste");
   await expect(page.getByRole("heading", { name: "Vierter Song", exact: true })).toBeVisible();
   await expect(page.getByText("Andere Fassung: Live, 30 Sekunden länger")).toBeVisible();
+  await expect(page.getByText("Treffer unsicher")).toBeVisible();
   await expect(page.getByRole("link", { name: /anhören/ })).toHaveAttribute(
     "href",
     "https://music.youtube.com/watch?v=aaaaaaaaaaa",

@@ -116,6 +116,7 @@ function WantedSong({ item }: { item: ReviewItem }) {
         </h2>
         {item.artist && <p className="text-muted-foreground">{item.artist}</p>}
         <p className="text-muted-foreground">{facts.filter(Boolean).join(", ")}</p>
+        {item.note && <p className="mt-2 text-sm">{item.note}</p>}
         {item.original && (
           <p className="mt-2 text-sm break-words text-muted-foreground">
             Deine Nachricht: {item.original}

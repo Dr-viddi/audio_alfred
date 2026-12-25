@@ -37,14 +37,24 @@ _ARTIST_SPLIT = re.compile(
 # Wörter, die eine andere Fassung des Songs bezeichnen.
 _VERSION = re.compile(
     r"\b(?:live|remix(?:ed)?|rmx|mix|mashup|medley|cover|acoustic|akustik|akustisch|unplugged|instrumental|karaoke"
-    r"|edit|version|demo|sessions?|reprise|bootleg|sped\s*up|slowed|nightcore|orchestral?)\b",
+    r"|edit|version|demo|sessions?|reprise|duett?|bootleg|sped\s*up|slowed|nightcore|orchestral?)\b",
     re.IGNORECASE,
 )
 
 
+# „Duett Version“, „Akustikversion“, „De Hofnar Edit“: Das Wort davor macht die Fassung aus …
+_QUALIFIED_VERSION = re.compile(r"([\w'’]+?)(?:[\s-]+(?:version|edit|mix)|version)\b", re.IGNORECASE)
+# … außer bei diesen, die nur die gewöhnliche Aufnahme meinen.
+_NEUTRAL_QUALIFIERS = {
+    "album", "single", "radio", "original", "main", "standard", "studio", "video", "full", "official", "the",
+}
+
+
 def version_words(title: str) -> set[str]:
-    """Hinweise auf eine besondere Fassung, z. B. {"live"} oder {"remix"}."""
-    return {m.group(0).casefold() for m in _VERSION.finditer(title)}
+    """Hinweise auf eine besondere Fassung, z. B. {"live"} oder {"duett", "version"}."""
+    words = {m.group(0).casefold() for m in _VERSION.finditer(title)}
+    qualifiers = {m.group(1).casefold() for m in _QUALIFIED_VERSION.finditer(title)}
+    return words | (qualifiers - _NEUTRAL_QUALIFIERS)
 
 
 def strip_noise(title: str) -> str:

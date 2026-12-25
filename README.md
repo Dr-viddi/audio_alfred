@@ -72,7 +72,11 @@ Prüfliste durch und änderst die Einstellungen, auch Deezer und Telegram.
 - Songs von Deezer, Shazam oder als Text werden bei **YouTube Music** gesucht. Nur eindeutige
   Treffer (Künstler, Titel, Länge und Fassung passen) werden automatisch geladen. Alles andere
   kommt auf die **Prüfliste**: `uv run alfred review` zeigt dir Vorschläge zur Auswahl.
-- Fehlgeschlagene Songs werden bis zu dreimal versucht, danach nur noch mit `--retry-failed`.
+- Gibt es ein Video nicht mehr, sucht Alfred **Ersatz**: zuerst ein Duplikat aus deinen Listen,
+  dann bei YouTube Music. Sichere Treffer werden gleich geladen, unsichere kommen auf die Prüfliste.
+- Andere Fehler werden bis zu dreimal versucht. Was dann noch fehlt, steht mit Grund und Link in
+  der Oberfläche unter **„… Songs ließen sich nicht laden“** und hier:
+  `uv run alfred list --status failed`.
 - Löschst du eine Datei aus dem Musikordner, wird sie **nicht** wieder geladen.
 - Dateien, die schon im Musikordner liegen, werden erkannt und nicht doppelt geladen. Das gilt
   auch, wenn die Datenbank verloren geht, etwa nach einem neu aufgesetzten PC.

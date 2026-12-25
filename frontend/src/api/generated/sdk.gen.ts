@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckSetupData, CheckSetupResponses, ChooseReviewCandidateData, ChooseReviewCandidateErrors, ChooseReviewCandidateResponses, FinishTelegramLoginData, FinishTelegramLoginErrors, FinishTelegramLoginResponses, GetSettingsData, GetSettingsResponses, GetSongAudioData, GetSongAudioErrors, GetSongAudioResponses, GetSongCoverData, GetSongCoverErrors, GetSongCoverResponses, GetSyncStatusData, GetSyncStatusResponses, ImportShazamHistoryData, ImportShazamHistoryErrors, ImportShazamHistoryResponses, ListReviewData, ListReviewResponses, ListSongsData, ListSongsResponses, OpenMusicFolderData, OpenMusicFolderErrors, OpenMusicFolderResponses, RequestTelegramCodeData, RequestTelegramCodeErrors, RequestTelegramCodeResponses, SearchReviewCandidatesData, SearchReviewCandidatesErrors, SearchReviewCandidatesResponses, SkipReviewItemData, SkipReviewItemErrors, SkipReviewItemResponses, StartSyncData, StartSyncResponses, StopSyncData, StopSyncResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses } from './types.gen';
+import type { CheckSetupData, CheckSetupResponses, ChooseReviewCandidateData, ChooseReviewCandidateErrors, ChooseReviewCandidateResponses, FinishTelegramLoginData, FinishTelegramLoginErrors, FinishTelegramLoginResponses, GetSettingsData, GetSettingsResponses, GetSongAudioData, GetSongAudioErrors, GetSongAudioResponses, GetSongCoverData, GetSongCoverErrors, GetSongCoverResponses, GetSyncStatusData, GetSyncStatusResponses, ImportShazamHistoryData, ImportShazamHistoryErrors, ImportShazamHistoryResponses, ListFailedSongsData, ListFailedSongsResponses, ListReviewData, ListReviewResponses, ListSongsData, ListSongsResponses, OpenMusicFolderData, OpenMusicFolderErrors, OpenMusicFolderResponses, RequestTelegramCodeData, RequestTelegramCodeErrors, RequestTelegramCodeResponses, RetryFailedSongsData, RetryFailedSongsResponses, SearchReviewCandidatesData, SearchReviewCandidatesErrors, SearchReviewCandidatesResponses, SkipReviewItemData, SkipReviewItemErrors, SkipReviewItemResponses, StartSyncData, StartSyncResponses, StopSyncData, StopSyncResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -54,6 +54,18 @@ export const startSync = <ThrowOnError extends boolean = false>(options?: Option
  * Stop Sync
  */
 export const stopSync = <ThrowOnError extends boolean = false>(options?: Options<StopSyncData, ThrowOnError>): RequestResult<StopSyncResponses, unknown, ThrowOnError> => (options?.client ?? client).post<StopSyncResponses, unknown, ThrowOnError>({ url: '/api/sync/stop', ...options });
+
+/**
+ * List Failed Songs
+ */
+export const listFailedSongs = <ThrowOnError extends boolean = false>(options?: Options<ListFailedSongsData, ThrowOnError>): RequestResult<ListFailedSongsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListFailedSongsResponses, unknown, ThrowOnError>({ url: '/api/failed', ...options });
+
+/**
+ * Retry Failed Songs
+ *
+ * Alle noch einmal mit ihrem ursprünglichen Video versuchen, beim nächsten Sync.
+ */
+export const retryFailedSongs = <ThrowOnError extends boolean = false>(options?: Options<RetryFailedSongsData, ThrowOnError>): RequestResult<RetryFailedSongsResponses, unknown, ThrowOnError> => (options?.client ?? client).post<RetryFailedSongsResponses, unknown, ThrowOnError>({ url: '/api/failed/retry', ...options });
 
 /**
  * List Review

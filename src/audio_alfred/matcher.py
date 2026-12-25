@@ -16,6 +16,7 @@ from enum import StrEnum
 from rapidfuzz import fuzz
 
 from .db import Candidate, Database, TrackRow
+from .models import Status
 from .text import fold, normalize_title, parse_video_title, primary_artist, version_words
 
 log = logging.getLogger(__name__)
@@ -125,8 +126,9 @@ def differences(row: TrackRow, cand: Candidate) -> list[str]:
     if max(title_similarity(title, cand.title, same_length), _ratio(base, cand_base)) < 0.8:
         out.append("Anderer Titel")
     extra, missing = version_words(cand.title) - version_words(title), version_words(title) - version_words(cand.title)
-    if same_length:
-        extra, missing = extra - _SOFT_VERSIONS, missing - _SOFT_VERSIONS
+    # „Duett“ sagt schon alles, „Duett, Version“ wäre doppelt.
+    extra = extra - _SOFT_VERSIONS or (set() if same_length else extra)
+    missing = missing - _SOFT_VERSIONS or (set() if same_length else missing)
     if extra:
         out.append(f"Andere Fassung: {', '.join(sorted(w.capitalize() for w in extra))}")
     elif missing:
@@ -202,8 +204,10 @@ def match_all(
         if should_stop():
             break
         try:
-            candidates, certain = find_candidates(
-                search, row.artist, row.title or "", row.duration, db.failed_video_ids()
+            candidates, certain = (
+                find_candidates(search, row.artist, row.title, row.duration, db.dead_video_ids())
+                if row.title
+                else ([], False)
             )
         except Exception as e:  # Netzwerk weg oder Antwort von YouTube Music geändert
             log.info("Suche nach %s fehlgeschlagen: %r", row.display(), e)
@@ -223,7 +227,10 @@ def match_all(
         else:
             best = None
             outcome = MatchOutcome.REVIEW
-            db.set_review(row.id, "Treffer unsicher" if candidates else "nichts Passendes gefunden", candidates)
+            note = "Treffer unsicher" if candidates else "nichts Passendes gefunden"
+            if row.status == Status.FAILED:
+                note = "Dein Video ist nicht mehr verfügbar" + ("" if candidates else ", kein Ersatz gefunden")
+            db.set_review(row.id, note, candidates)
         summary.counts[outcome] = summary.get(outcome) + 1
         on_result(i, len(rows), row, outcome, best)
         if i < len(rows):

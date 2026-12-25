@@ -43,6 +43,40 @@ export type ErrorMessage = {
 };
 
 /**
+ * FailedSong
+ */
+export type FailedSong = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Artist
+     */
+    artist: string | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Source
+     */
+    source: 'youtube' | 'deezer' | 'telegram' | 'shazam';
+    /**
+     * Reason
+     */
+    reason: string;
+    /**
+     * Video Url
+     */
+    video_url: string;
+    /**
+     * Next Step
+     */
+    next_step: 'retry' | 'replace' | 'none';
+};
+
+/**
  * HTTPValidationError
  */
 export type HttpValidationError = {
@@ -309,6 +343,10 @@ export type SyncStatus = {
      * Review
      */
     review: number;
+    /**
+     * Failed
+     */
+    failed: number;
     last_result: SyncResult | null;
 };
 
@@ -568,6 +606,40 @@ export type StopSyncResponses = {
 };
 
 export type StopSyncResponse = StopSyncResponses[keyof StopSyncResponses];
+
+export type ListFailedSongsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/failed';
+};
+
+export type ListFailedSongsResponses = {
+    /**
+     * Response List Failed Songs
+     *
+     * Successful Response
+     */
+    200: Array<FailedSong>;
+};
+
+export type ListFailedSongsResponse = ListFailedSongsResponses[keyof ListFailedSongsResponses];
+
+export type RetryFailedSongsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/failed/retry';
+};
+
+export type RetryFailedSongsResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RetryFailedSongsResponse = RetryFailedSongsResponses[keyof RetryFailedSongsResponses];
 
 export type ListReviewData = {
     body?: never;

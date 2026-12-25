@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { AlertCircle } from "lucide-react";
 import type { SyncResult } from "@/api/generated";
@@ -12,6 +13,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatSongs } from "@/lib/format";
 import { describeSync } from "./describe-sync";
 import { SyncMeter } from "./sync-meter";
 import { useSyncStatus } from "./use-sync-status";
@@ -42,6 +44,17 @@ export function SyncPanel() {
         <div className="min-w-0">
           <p className="font-semibold">{title}</p>
           <p className={cn("text-muted-foreground", running && "truncate")}>{detail}</p>
+          {!running && status.failed > 0 && (
+            <p>
+              <Link
+                to="/fehlgeschlagen"
+                className="text-highlight underline underline-offset-4 hover:no-underline"
+              >
+                {formatSongs(status.failed)} {status.failed === 1 ? "ließ" : "ließen"} sich nicht
+                laden
+              </Link>
+            </p>
+          )}
         </div>
         {running ? (
           <Button variant="outline" disabled={status.stopping} onClick={() => stop.mutate({})}>

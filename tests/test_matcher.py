@@ -43,6 +43,13 @@ def searcher(songs=(), videos=()):
         ("Avicii", "Levels (Radio Edit)", 199, song("a", "Avicii", "Levels", 338), False),
         ("Avicii", "Levels", 199, song("a", "Avicii", "Levels (Skrillex Remix)", 199), False),
         ("Queen", "Innuendo", 390, song("a", "Queen", "Innuendo", 420), False),
+        ("Stanfour", "In Your Arms (Duett Version)", 200, song("a", "Stanfour", "In Your Arms", 200), False),
+        ("Unheilig", "An deiner Seite", 240, song("a", "Unheilig", "An deiner Seite (Piano Version)", 240), False),
+        ("Bosse", "Dein Hurra (Akustikversion)", 240, song("a", "Bosse", "Dein Hurra", 240), False),
+        ("Sophie Hunger", "Le Vent (De Hofnar Edit)", 240, song("a", "Sophie Hunger", "Le Vent", 240), False),
+        ("Sum 41", "Best Of Me (Album Version)", 265, song("a", "Sum 41", "Best of Me", 266), True),
+        ("Stanfour", "In Your Arms (Duett Version)", 200, song("a", "Stanfour", "In Your Arms (Duet Version)", 201),
+         False),
         # falscher Künstler oder Titel
         ("Phil Collins", "In the Air Tonight", 336, song("a", "Sons of Legion", "In the Air Tonight", 336), False),
         ("Queen", "Innuendo", 390, song("a", "Karaoke Band", "Innuendo", 390), False),
@@ -126,9 +133,8 @@ def test_match_all_stops_when_offline(db):
 def test_unavailable_video_is_not_matched_again(db):
     db.add_track(Track(Source.YOUTUBE, "weg", artist="LEA", title="Leiser", youtube_id="weg"))
     deezer(db, 1, "LEA", "Leiser")
-    for _ in range(3):
-        db.mark_failed(1, "Video unavailable")
-    assert db.promote_duplicate(1) == 2
+    db.mark_failed(1, "Video unavailable")
+    assert db.give_up_video(1) == 2
     run(db, searcher([song("weg", "LEA", "Leiser", 200), song("neu", "LEA", "Leiser", 200)]))
     assert db.tracks(source=Source.DEEZER)[0].youtube_id == "neu"
 

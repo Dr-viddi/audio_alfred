@@ -47,7 +47,19 @@ class SyncStatus(BaseModel):
     downloaded: int  # geladene Songs insgesamt
     waiting: int  # erfasst, aber noch nicht geladen
     review: int  # Songs auf der Prüfliste
+    failed: int  # Songs, die sich nicht laden ließen
     last_result: SyncResult | None
+
+
+class FailedSong(BaseModel):
+    id: int
+    artist: str | None
+    title: str
+    source: SourceName
+    reason: str
+    video_url: str
+    # Was beim nächsten Sync passiert: noch ein Versuch, Ersatz suchen, oder nichts mehr
+    next_step: Literal["retry", "replace", "none"]
 
 
 class ReviewCandidate(BaseModel):

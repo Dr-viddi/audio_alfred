@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { checkSetup, chooseReviewCandidate, finishTelegramLogin, getSettings, getSongAudio, getSongCover, getSyncStatus, importShazamHistory, listReview, listSongs, openMusicFolder, type Options, requestTelegramCode, searchReviewCandidates, skipReviewItem, startSync, stopSync, updateSettings } from '../sdk.gen';
-import type { CheckSetupData, CheckSetupResponse, ChooseReviewCandidateData, ChooseReviewCandidateError, ChooseReviewCandidateResponse, FinishTelegramLoginData, FinishTelegramLoginError, FinishTelegramLoginResponse, GetSettingsData, GetSettingsResponse, GetSongAudioData, GetSongAudioError, GetSongCoverData, GetSongCoverError, GetSyncStatusData, GetSyncStatusResponse, ImportShazamHistoryData, ImportShazamHistoryError, ImportShazamHistoryResponse, ListReviewData, ListReviewResponse, ListSongsData, ListSongsResponse, OpenMusicFolderData, OpenMusicFolderError, OpenMusicFolderResponse, RequestTelegramCodeData, RequestTelegramCodeError, RequestTelegramCodeResponse, SearchReviewCandidatesData, SearchReviewCandidatesError, SearchReviewCandidatesResponse, SkipReviewItemData, SkipReviewItemError, SkipReviewItemResponse, StartSyncData, StartSyncResponse, StopSyncData, StopSyncResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse } from '../types.gen';
+import { checkSetup, chooseReviewCandidate, finishTelegramLogin, getSettings, getSongAudio, getSongCover, getSyncStatus, importShazamHistory, listFailedSongs, listReview, listSongs, openMusicFolder, type Options, requestTelegramCode, retryFailedSongs, searchReviewCandidates, skipReviewItem, startSync, stopSync, updateSettings } from '../sdk.gen';
+import type { CheckSetupData, CheckSetupResponse, ChooseReviewCandidateData, ChooseReviewCandidateError, ChooseReviewCandidateResponse, FinishTelegramLoginData, FinishTelegramLoginError, FinishTelegramLoginResponse, GetSettingsData, GetSettingsResponse, GetSongAudioData, GetSongAudioError, GetSongCoverData, GetSongCoverError, GetSyncStatusData, GetSyncStatusResponse, ImportShazamHistoryData, ImportShazamHistoryError, ImportShazamHistoryResponse, ListFailedSongsData, ListFailedSongsResponse, ListReviewData, ListReviewResponse, ListSongsData, ListSongsResponse, OpenMusicFolderData, OpenMusicFolderError, OpenMusicFolderResponse, RequestTelegramCodeData, RequestTelegramCodeError, RequestTelegramCodeResponse, RetryFailedSongsData, RetryFailedSongsResponse, SearchReviewCandidatesData, SearchReviewCandidatesError, SearchReviewCandidatesResponse, SkipReviewItemData, SkipReviewItemError, SkipReviewItemResponse, StartSyncData, StartSyncResponse, StopSyncData, StopSyncResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -154,6 +154,43 @@ export const stopSyncMutation = (options?: Partial<Options<StopSyncData>>): UseM
     const mutationOptions: UseMutationOptions<StopSyncResponse, DefaultError, Options<StopSyncData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await stopSync({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listFailedSongsQueryKey = (options?: Options<ListFailedSongsData>) => createQueryKey('listFailedSongs', options);
+
+/**
+ * List Failed Songs
+ */
+export const listFailedSongsOptions = (options?: Options<ListFailedSongsData>) => queryOptions<ListFailedSongsResponse, DefaultError, ListFailedSongsResponse, ReturnType<typeof listFailedSongsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listFailedSongs({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listFailedSongsQueryKey(options)
+});
+
+/**
+ * Retry Failed Songs
+ *
+ * Alle noch einmal mit ihrem ursprünglichen Video versuchen, beim nächsten Sync.
+ */
+export const retryFailedSongsMutation = (options?: Partial<Options<RetryFailedSongsData>>): UseMutationOptions<RetryFailedSongsResponse, DefaultError, Options<RetryFailedSongsData>> => {
+    const mutationOptions: UseMutationOptions<RetryFailedSongsResponse, DefaultError, Options<RetryFailedSongsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await retryFailedSongs({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

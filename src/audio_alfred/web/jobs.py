@@ -10,10 +10,11 @@ from typing import Literal
 
 from ..config import Config
 from ..db import Candidate, Database, TrackRow
-from ..downloader import MAX_ATTEMPTS, Downloader, Event, Outcome
+from ..downloader import Event, Outcome, Summary
 from ..lock import sync_lock
-from ..matcher import MatchOutcome, SearchFn, match_all
+from ..matcher import MatchOutcome, MatchSummary, SearchFn
 from ..models import SOURCE_LABELS
+from ..pipeline import load_songs
 from ..sync import run_sync
 
 log = logging.getLogger(__name__)
@@ -42,6 +43,47 @@ class Progress:
     index: int = 0
     total: int = 0
     last_result: Result | None = None
+
+
+class JobListener:
+    """Übersetzt den Ablauf in den Fortschritt, den die Oberfläche anzeigt.
+
+    Einzelne fehlgeschlagene Songs sind kein Problem des Laufs: Sie stehen in einer eigenen
+    Liste (GET /api/failed), bis sie geladen oder entschieden sind.
+    """
+
+    def __init__(self, update: Callable[..., None], problems: list[Problem]):
+        self._update = update
+        self._problems = problems
+        self._rows: list[TrackRow] = []
+        self.downloaded = 0
+
+    def matching(self, rows: list[TrackRow], replacements: int) -> None:
+        self._rows = rows
+        self._update(state="matching", current=rows[0].display(), index=1, total=len(rows))
+
+    def matched(
+        self, i: int, total: int, row: TrackRow, outcome: MatchOutcome | None, best: Candidate | None
+    ) -> None:
+        if i < total:
+            self._update(index=i + 1, current=self._rows[i].display())
+
+    def match_done(self, summary: MatchSummary) -> None:
+        if summary.errors:
+            self._problems.append(Problem("YouTube Music", summary.last_error or "keine Antwort"))
+
+    def downloading(self, rows: list[TrackRow]) -> None:
+        self._update(state="downloading", current=rows[0].display(), index=1, total=len(rows))
+
+    def download_event(self, event: Event) -> None:
+        if event.outcome is None:
+            self._update(index=event.index, current=event.row.display())
+        elif event.outcome == Outcome.DOWNLOADED:
+            self.downloaded += 1
+
+    def download_done(self, summary: Summary) -> None:
+        if summary.aborted:
+            self._problems.append(Problem("Vorzeitig beendet", summary.aborted))
 
 
 class SyncJob:
@@ -111,41 +153,13 @@ class SyncJob:
             if report.error:
                 problems.append(Problem(SOURCE_LABELS[report.source], report.error))
 
-        rows = [] if stopped() else db.pending_matches()
-        if rows:
-            self._update(state="matching", current=rows[0].display(), index=1, total=len(rows))
-
-            def on_match(i: int, total: int, _row: TrackRow, _o: MatchOutcome | None, _c: Candidate | None) -> None:
-                if i < total:
-                    self._update(index=i + 1, current=rows[i].display())
-
-            summary = match_all(db, rows, self._search(), on_match, sleep=self._sleep, should_stop=stopped)
-            if summary.errors:
-                problems.append(Problem("YouTube Music", summary.last_error or "keine Antwort"))
-
-        rows = [] if stopped() else db.pending_downloads(MAX_ATTEMPTS)
-        if not rows:
-            return 0
-        self._update(state="downloading", current=rows[0].display(), index=1, total=len(rows))
-        done = 0
-
-        def on_event(e: Event) -> None:
-            nonlocal done
-            if e.outcome is None:
-                self._update(index=e.index, current=e.row.display())
-            elif e.outcome == Outcome.DOWNLOADED:
-                done += 1
-            elif e.outcome == Outcome.FAILED:
-                problems.append(Problem(e.row.display(), e.message or "unbekannter Fehler"))
-
+        listener = JobListener(self._update, problems)
         try:
-            loaded = Downloader(cfg, db, sleep=self._sleep).run(rows, on_event, stopped)
-        except Exception as e:
+            load_songs(cfg, db, self._search, listener, sleep=self._sleep, should_stop=stopped)
+        except Exception as e:  # z. B. ffmpeg fehlt
+            log.debug("Laden abgebrochen", exc_info=True)
             problems.append(Problem("Download", str(e) or type(e).__name__))
-            return done
-        if loaded.aborted:
-            problems.insert(0, Problem("Vorzeitig beendet", loaded.aborted))
-        return done
+        return listener.downloaded
 
     def _sleep(self, seconds: float) -> None:
         self._stop.wait(seconds)  # „Anhalten“ beendet auch die Pause

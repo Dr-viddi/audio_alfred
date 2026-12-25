@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 
+from .failures import is_unavailable
 from .models import Source, Status, Track
 from .text import dedup_key
 
@@ -52,6 +53,10 @@ CREATE TABLE IF NOT EXISTS candidates (
     duration   INTEGER,
     score      REAL NOT NULL,
     PRIMARY KEY (track_id, rank)
+);
+
+CREATE TABLE IF NOT EXISTS dead_videos (
+    youtube_id TEXT PRIMARY KEY  -- nicht mehr ladbar, wird nie als Ersatz vorgeschlagen
 );
 
 CREATE TABLE IF NOT EXISTS cursors (
@@ -133,11 +138,24 @@ class Database:
         self.conn = sqlite3.connect(str(path), isolation_level=None, timeout=30, check_same_thread=check_same_thread)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
+        existing = {r["name"] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         self.conn.executescript(SCHEMA)
-        self._migrate()
+        self._add_download_dates()
+        if "tracks" in existing and "dead_videos" not in existing:
+            self._collect_dead_videos()
 
-    def _migrate(self) -> None:
-        """Datenbanken aus älteren Versionen ergänzen."""
+    def _collect_dead_videos(self) -> None:
+        """Ältere Version: schon fehlgeschlagene Videos für die Ersatzsuche vormerken."""
+        rows = self.conn.execute(
+            "SELECT youtube_id, note FROM tracks WHERE status = ? AND youtube_id IS NOT NULL", (Status.FAILED,)
+        ).fetchall()
+        self.conn.executemany(
+            "INSERT OR IGNORE INTO dead_videos VALUES (?)",
+            [(r["youtube_id"],) for r in rows if is_unavailable(r["note"] or "")],
+        )
+
+    def _add_download_dates(self) -> None:
+        """Ältere Version: Spalte downloaded_at ergänzen."""
         columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(tracks)")}
         if "downloaded_at" in columns:
             return
@@ -285,7 +303,8 @@ class Database:
         """
         sql = (
             f"SELECT {_ROW_COLUMNS} FROM tracks WHERE youtube_id IS NOT NULL "
-            "AND (status = ? OR (status = ? AND attempts < ?))"
+            "AND (status = ? OR (status = ? AND attempts < ? "
+            "AND youtube_id NOT IN (SELECT youtube_id FROM dead_videos)))"
         )
         args: list = [Status.NEW, Status.FAILED, max_attempts]
         if sources is not None:
@@ -315,11 +334,18 @@ class Database:
             args.append(limit)
         return [TrackRow(**dict(r)) for r in self.conn.execute(sql, args)]
 
-    def failed_video_ids(self) -> set[str]:
+    def pending_replacements(self, sources: Iterable[str] | None = None) -> list[TrackRow]:
+        """Fehlgeschlagene Songs, deren Video es nicht mehr gibt: Sie brauchen ein anderes."""
+        wanted = None if sources is None else set(sources)
         rows = self.conn.execute(
-            "SELECT youtube_id FROM tracks WHERE status = ? AND youtube_id IS NOT NULL", (Status.FAILED,)
+            f"SELECT {_ROW_COLUMNS} FROM tracks WHERE status = ? "
+            "AND youtube_id IN (SELECT youtube_id FROM dead_videos) ORDER BY id",
+            (Status.FAILED,),
         )
-        return {r["youtube_id"] for r in rows}
+        return [TrackRow(**dict(r)) for r in rows if wanted is None or r["source"] in wanted]
+
+    def dead_video_ids(self) -> set[str]:
+        return {r["youtube_id"] for r in self.conn.execute("SELECT youtube_id FROM dead_videos")}
 
     def set_match(self, track_id: int, youtube_id: str, score: float) -> bool:
         """YouTube-Fassung eintragen. True, wenn wir dieses Video schon haben (Duplikat)."""
@@ -424,14 +450,21 @@ class Database:
             (Status.FAILED, error, track_id),
         )
 
-    def promote_duplicate(self, track_id: int) -> int | None:
-        """Ein Song ist nicht ladbar: sein erstes Duplikat springt ein.
+    def give_up_video(self, track_id: int) -> int | None:
+        """Das Video eines Songs ist nicht ladbar. Gibt es ein Duplikat, springt es ein.
 
-        Duplikate mit eigener YouTube-ID gehen vor; die anderen (z. B. von Deezer) werden
-        beim nächsten Lauf bei YouTube Music gesucht.
+        Rückgabe: ID des Duplikats. Bei None bleibt der Song fehlgeschlagen, und beim Abgleich
+        wird Ersatz gesucht.
         """
+        self.conn.execute(
+            "INSERT OR IGNORE INTO dead_videos SELECT youtube_id FROM tracks "
+            "WHERE id = ? AND youtube_id IS NOT NULL",
+            (track_id,),
+        )
+        # Duplikate mit eigenem Video zuerst; die anderen (z. B. von Deezer) werden erst gesucht.
         row = self.conn.execute(
             "SELECT id FROM tracks WHERE duplicate_of = ? AND status = ? "
+            "AND (youtube_id IS NULL OR youtube_id NOT IN (SELECT youtube_id FROM dead_videos)) "
             "ORDER BY youtube_id IS NULL, id LIMIT 1",
             (track_id, Status.DUPLICATE),
         ).fetchone()
@@ -441,15 +474,17 @@ class Database:
         self.conn.execute(
             "UPDATE tracks SET status = ?, duplicate_of = NULL WHERE id = ?", (Status.NEW, new_id)
         )
-        self.conn.execute(
-            "UPDATE tracks SET duplicate_of = ? WHERE duplicate_of = ?", (new_id, track_id)
-        )
+        self.mark_duplicate(track_id, new_id)
         return new_id
 
     def reset_failed(self) -> int:
-        """Alle fehlgeschlagenen Songs wieder freigeben."""
+        """Alle fehlgeschlagenen Songs mit ihrem ursprünglichen Video wieder freigeben."""
+        self.conn.execute(
+            "DELETE FROM dead_videos WHERE youtube_id IN (SELECT youtube_id FROM tracks WHERE status = ?)",
+            (Status.FAILED,),
+        )
         return self.conn.execute(
-            "UPDATE tracks SET status = ?, attempts = 0 WHERE status = ?", (Status.NEW, Status.FAILED)
+            "UPDATE tracks SET status = ?, attempts = 0, note = NULL WHERE status = ?", (Status.NEW, Status.FAILED)
         ).rowcount
 
     def known_files(self) -> set[str]:

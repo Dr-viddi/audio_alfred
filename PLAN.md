@@ -170,6 +170,8 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
    FastAPI-Backend und öffnet die Seite im Browser. Frontend mit React und TypeScript nach
    `frontend/CLAUDE.md`, bewusst größer als nötig, weil es auch zum Lernen dient. Bereiche: Songs
    mit Player, Prüfliste, Einstellungen.
+   Nach dem ersten großen Lauf (729 von 738 Songs) dazugekommen: automatischer Ersatz für nicht
+   mehr verfügbare Videos und eine Liste der fehlgeschlagenen Songs.
    **Feinschliff** nach den ersten echten Läufen.
 5. **Später, optional:** Telegram-Bot mit sofortiger Rückmeldung (braucht einen Rechner,
    der immer an ist), einheitliche Lautstärke (ReplayGain), bei Musikvideos die
