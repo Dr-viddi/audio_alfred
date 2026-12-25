@@ -52,7 +52,11 @@ def run(config_path: Path, port: int = DEFAULT_PORT, open_browser: bool = True) 
     def announce() -> None:
         while not server.started:
             time.sleep(0.1)
-        print(f"Alfred läuft: {url}\nZum Beenden dieses Fenster schließen oder Strg+C drücken.")
+        # Der Ordner hilft, wenn es das Projekt versehentlich zweimal gibt.
+        print(
+            f"Alfred läuft: {url}\nProjektordner: {config_path.resolve().parent}\n"
+            "Zum Beenden dieses Fenster schließen oder Strg+C drücken."
+        )
         if open_browser:
             webbrowser.open(url)
 

@@ -334,24 +334,62 @@ def cmd_list(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+EXPORT_COLUMNS = (
+    "Nr",
+    "Zustand",
+    "Künstler",
+    "Titel",
+    "Album",
+    "Länge",
+    "Quelle",
+    "YouTube-Link",
+    "Datei",
+    "Hinweis",
+    "Duplikat von Nr",
+    "Original",
+    "Erfasst am",
+    "Geladen am",
+)
+
+
+def _excel_safe(value: object) -> object:
+    """Excel hält Text, der mit =, +, - oder @ beginnt, für eine Formel („#NAME?“)."""
+    return f"'{value}" if isinstance(value, str) and value.startswith(("=", "+", "-", "@")) else value
+
+
 def cmd_export(cfg: Config, args: argparse.Namespace) -> int:
     if not cfg.db_path.exists():
         print("Noch keine Daten. Zuerst ausführen: alfred sync")
         return 0
     db = Database(cfg.db_path)
     try:
-        cur = db.conn.execute("SELECT * FROM tracks ORDER BY id")
-        header = [d[0] for d in cur.description]
-        rows = cur.fetchall()
+        rows = db.tracks()
     finally:
         db.close()
     out = Path(args.file)
     # Semikolon und BOM, damit Excel (deutsch) die Datei direkt richtig öffnet.
     with out.open("w", newline="", encoding="utf-8-sig") as f:
         w = csv.writer(f, delimiter=";")
-        w.writerow(header)
-        w.writerows([tuple(r) for r in rows])
-    print(f"{len(rows)} Songs exportiert nach {out}")
+        w.writerow(EXPORT_COLUMNS)
+        for r in rows:
+            values = (
+                r.id,
+                _status_label(r.status),
+                r.artist,
+                r.title,
+                r.album,
+                f"{r.duration // 60}:{r.duration % 60:02d}" if r.duration else None,
+                SHORT_LABELS[Source(r.source)],
+                f"https://youtu.be/{r.youtube_id}" if r.youtube_id else None,
+                r.file_path,
+                r.note,
+                r.duplicate_of,
+                r.raw,
+                r.first_seen[:10],
+                (r.downloaded_at or "")[:10],
+            )
+            w.writerow([_excel_safe(v) for v in values])
+    print(f"{len(rows)} Songs exportiert nach {out}. Die Datei zeigt den Stand von jetzt und ändert sich nicht mehr.")
     return 0
 
 

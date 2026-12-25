@@ -121,10 +121,21 @@ def test_cli_end_to_end(cfg_path, fake_sources, capsys, tmp_path):
     target = tmp_path / "songs.csv"
     assert cli.main([*args, "export", str(target)]) == 0
     content = target.read_text(encoding="utf-8-sig")
-    assert content.splitlines()[0].startswith("id;source;source_id")
+    assert content.splitlines()[0].startswith("Nr;Zustand;Künstler;Titel")
+    assert "1;neu;Queen;Bohemian Rhapsody" in content and "https://youtu.be/aaaaaaaaaaa" in content
     assert len(content.splitlines()) == 4
 
 
 def test_cli_missing_config(tmp_path, capsys):
     assert cli.main(["-c", str(tmp_path / "x.toml"), "status"]) == 2
     assert "Konfigurationsfehler" in capsys.readouterr().err
+
+
+def test_export_is_safe_for_excel(cfg_path, tmp_path):
+    db = Database(load_config(cfg_path).db_path)
+    db.add_track(Track(Source.YOUTUBE, "-abcdefghij", artist="=SUMME(A1)", title="+ - @", youtube_id="-abcdefghij"))
+    db.close()
+    target = tmp_path / "songs.csv"
+    assert cli.main(["-c", str(cfg_path), "export", str(target)]) == 0
+    row = target.read_text(encoding="utf-8-sig").splitlines()[1].split(";")
+    assert row[2:4] == ["'=SUMME(A1)", "'+ - @"] and row[7] == "https://youtu.be/-abcdefghij"

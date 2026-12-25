@@ -358,6 +358,23 @@ def test_mass_failure_is_not_blamed_on_the_videos(cfg, db, youtube):
 
 
 @needs_ffmpeg
+def test_many_dead_videos_in_a_row_do_not_stop_a_working_youtube(cfg, db, youtube):
+    add(db, ID_A, title="Geht")
+    youtube[ID_A] = {"title": "A - Geht"}
+    run(cfg, db)
+    ids = [f"{i:011d}" for i in range(7)]
+    for i in ids:
+        add(db, i)
+        youtube[i] = FetchError("Video unavailable. This video is not available")
+    files = list(cfg.music_dir.iterdir())
+    summary, _, _ = run(cfg, db)
+    assert not summary.aborted and summary.counts == {Outcome.FAILED: 7}
+    assert db.dead_video_ids() == set(ids)
+    assert youtube["calls"].count((ID_A, False)) == 2  # Laden und eine Gegenprobe
+    assert list(cfg.music_dir.iterdir()) == files
+
+
+@needs_ffmpeg
 def test_stops_after_many_failures_and_new_songs_come_first(cfg, db, youtube):
     ids = [f"{i:011d}" for i in range(8)]
     for i in ids:

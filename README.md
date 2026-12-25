@@ -125,7 +125,7 @@ CSV-Dateien aus dem Shazam-Datenexport (z. B. `SyncedShazams.csv`) in den Ordner
 | `uv run alfred review` | unsichere Songs von Hand zuordnen |
 | `uv run alfred status` | Übersicht nach Quelle und Zustand |
 | `uv run alfred list --status review` | Songs auflisten (z. B. alle, die geprüft werden müssen) |
-| `uv run alfred export songs.csv` | alles als CSV für Excel |
+| `uv run alfred export D:\Musik\songs.csv` | den jetzigen Stand als CSV für Excel (ändert sich danach nicht mehr) |
 | `uv run alfred telegram-login` | einmalige Telegram-Anmeldung |
 
 Mit `-v` siehst du mehr Details, z. B. `uv run alfred sync -v`.

@@ -329,6 +329,13 @@ class Downloader:
                 failing.append((row, str(e)))
             summary.add(event.outcome)
             on_event(event)
+            if (
+                len(failing) >= MAX_CONSECUTIVE_FAILURES
+                and all(is_unavailable(message) for _, message in failing)
+                and self._youtube_works()
+            ):
+                self._give_up(failing, summary)  # es sind wirklich nur diese Videos weg
+                failing = []
             if len(failing) >= MAX_CONSECUTIVE_FAILURES:
                 summary.aborted = (
                     f"{len(failing)} Fehler hintereinander. Meist hilft ein Update: "
@@ -339,6 +346,19 @@ class Downloader:
                 self.sleep(self.cfg.download.pause_seconds * random.uniform(0.6, 1.4))
         if not summary.aborted:
             self._give_up(failing, summary)
+
+    def _youtube_works(self) -> bool:
+        """Gegenprobe: Lässt sich ein Video abfragen, das schon einmal geladen wurde?"""
+        known = [row.youtube_id for row in self.db.library() if row.youtube_id]
+        for video_id in random.sample(known, min(3, len(known))):
+            try:
+                self._fetch(video_id, lambda _info: "nur eine Probe")
+                return True
+            except Blocked:
+                return False
+            except FetchError as e:
+                log.info("Gegenprobe mit %s fehlgeschlagen: %s", video_id, e)
+        return False
 
     def _give_up(self, failed: list[tuple[TrackRow, str]], summary: Summary) -> None:
         for row, message in failed:
