@@ -1,0 +1,88 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* The only CSS file of the project. It defines the theme tokens and nothing else. */
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  color-scheme: light dark;
+  --radius: 0.5rem;
+
+  --background: light-dark(#f1f3f1, #15181c);
+  --foreground: light-dark(#1a1f23, #edf0f2);
+  --card: light-dark(#ffffff, #1e2328);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #f3b52f;
+  --primary-foreground: #1d1500;
+  --secondary: light-dark(#e6eae6, #282e35);
+  --secondary-foreground: var(--foreground);
+  --muted: light-dark(#e6eae6, #282e35);
+  --muted-foreground: light-dark(#56616a, #9ba6b0);
+  --accent: light-dark(#e6eae6, #282e35);
+  --accent-foreground: var(--foreground);
+  --destructive: light-dark(#b1421f, #f28a66);
+  --border: light-dark(#d5dad5, #313840);
+  --input: light-dark(#8a958c, #616c77);
+  --ring: light-dark(#805300, #f3b52f);
+
+  /* Amber as text needs more contrast than amber as a surface. */
+  --highlight: light-dark(#805300, #f3b52f);
+  --success: light-dark(#1f7a45, #71c792);
+
+  /* Placeholder covers for songs without artwork */
+  --cover-1: #7d4b8f;
+  --cover-2: #2f6f82;
+  --cover-3: #8c4a35;
+  --cover-4: #4c6b3c;
+  --cover-5: #445a94;
+  --cover-foreground: #ffffff;
+}
+
+@theme inline {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-highlight: var(--highlight);
+  --color-success: var(--success);
+  --color-cover-1: var(--cover-1);
+  --color-cover-2: var(--cover-2);
+  --color-cover-3: var(--cover-3);
+  --color-cover-4: var(--cover-4);
+  --color-cover-5: var(--cover-5);
+  --color-cover-foreground: var(--cover-foreground);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}

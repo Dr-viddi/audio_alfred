@@ -1,0 +1,6 @@
+{
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }],
+  // Only read by the shadcn CLI, so that it finds src/components/ui.
+  "compilerOptions": { "paths": { "@/*": ["./src/*"] } }
+}

@@ -89,7 +89,8 @@ def test_songs_audio_and_cover(client, db, tmp_path):
     assert part.status_code == 206 and part.content == song.read_bytes()[10:20]
     assert client.get("/api/songs/1/cover").content == cover.read_bytes()
     assert client.get("/api/songs/2/audio").status_code == 404
-    assert client.get("/api/songs/99/cover").json()["detail"].startswith("Die Datei")
+    assert client.get("/api/songs/99/audio").json()["detail"].startswith("Die Datei")
+    assert [client.get(f"/api/songs/{i}/cover").status_code for i in (2, 99)] == [204, 204]
 
 
 def test_old_database_gets_download_dates(tmp_path):

@@ -166,7 +166,11 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
 3. ✅ **Abgleich** (Code fertig, Test auf Windows steht aus): Deezer, Shazam und Telegram-Text
    bei YouTube Music suchen, Bewertung nach Künstler, Titel, Länge und Fassung, Prüfliste mit
    `alfred review`. Der ISRC wird nicht gebraucht.
-4. **Feinschliff** nach den ersten echten Läufen.
+4. ✅ **Oberfläche** (Code fertig, Test auf Windows steht aus): `Alfred.bat` startet ein lokales
+   FastAPI-Backend und öffnet die Seite im Browser. Frontend mit React und TypeScript nach
+   `frontend/CLAUDE.md`, bewusst größer als nötig, weil es auch zum Lernen dient. Bereiche: Songs
+   mit Player, Prüfliste, Einstellungen.
+   **Feinschliff** nach den ersten echten Läufen.
 5. **Später, optional:** Telegram-Bot mit sofortiger Rückmeldung (braucht einen Rechner,
    der immer an ist), einheitliche Lautstärke (ReplayGain), bei Musikvideos die
    Studio-Audiospur laden.

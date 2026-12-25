@@ -48,7 +48,17 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [P
    uv run alfred sync --limit 3
    ```
 
-7. **Ab jetzt:** Doppelklick auf **`sync.bat`** (oder `uv run alfred sync`).
+7. **Ab jetzt:** Doppelklick auf **`Alfred.bat`**.
+
+## Die Oberfläche
+
+`Alfred.bat` öffnet Alfred im Browser. Dort holst du neue Songs, hörst sie an, gehst die
+Prüfliste durch und änderst die Einstellungen, auch Deezer und Telegram.
+
+- Alfred läuft nur, solange das schwarze Fenster offen ist, und ist nur von deinem PC aus
+  erreichbar. Schließt du nur den Browser-Tab, lädt Alfred weiter.
+- Lieber ohne Oberfläche? `sync.bat` holt neue Songs direkt. Beides gleichzeitig geht nicht,
+  dann meldet sich Alfred.
 
 ## So wird geladen
 
@@ -68,6 +78,8 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [P
   auch, wenn die Datenbank verloren geht, etwa nach einem neu aufgesetzten PC.
 
 ## Telegram-Posteingang einrichten (optional)
+
+Am einfachsten in der Oberfläche unter **Einstellungen → Telegram-Kanal**. Von Hand geht es so:
 
 Damit kannst du Songs aus jeder App per „Teilen“ einsammeln, zum Beispiel aus Shazam,
 YouTube, Deezer, Spotify-Links von Freunden oder als Text „Künstler - Titel“.
@@ -98,6 +110,7 @@ CSV-Dateien aus dem Shazam-Datenexport (z. B. `SyncedShazams.csv`) in den Ordner
 
 | Befehl | Was passiert |
 |---|---|
+| `uv run alfred gui` | Oberfläche öffnen (wie `Alfred.bat`) |
 | `uv run alfred check` | prüfen, ob alles eingerichtet ist |
 | `uv run alfred sync` | alle Quellen abfragen, neue Songs erfassen und laden |
 | `uv run alfred sync --dry-run` | nur anzeigen, nichts speichern |
@@ -119,7 +132,7 @@ da) · *prüfen* (nicht sicher erkannt, z. B. Text ohne Künstler) · *überspru
 
 ## Aktualisieren
 
-Doppelklick auf **`update.bat`**. Das holt die neueste Version des Tools und von yt-dlp.
+Alfred schließen, dann Doppelklick auf **`update.bat`**. Das holt die neueste Version des Tools und von yt-dlp.
 YouTube ändert sich oft: Wenn plötzlich viele Songs fehlschlagen, hilft das meistens.
 
 ## Entwicklung
@@ -127,3 +140,24 @@ YouTube ändert sich oft: Wenn plötzlich viele Songs fehlschlagen, hilft das me
 ```bash
 uv run --group dev pytest
 ```
+
+### Am Frontend arbeiten
+
+Nur dafür brauchst du Node. Die Oberfläche selbst ist fertig gebaut dabei.
+
+```powershell
+winget install --id OpenJS.NodeJS.LTS -e
+winget install --id pnpm.pnpm -e
+# PowerShell neu öffnen
+cd frontend
+pnpm install
+pnpm dev
+```
+
+Dazu in einem zweiten Fenster im Projektordner `uv run alfred gui --no-browser` starten und
+<http://localhost:5173> öffnen. Jede gespeicherte Änderung ist sofort zu sehen. Regeln und Befehle
+stehen in [frontend/CLAUDE.md](frontend/CLAUDE.md), der Aufbau von null in
+[frontend/SETUP.md](frontend/SETUP.md).
+
+Vor dem Commit: `pnpm check`, `pnpm test:e2e` (vorher einmal `pnpm exec playwright install chromium`)
+und `pnpm build`.

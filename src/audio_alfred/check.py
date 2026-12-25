@@ -64,7 +64,7 @@ def check_deezer(cfg: Config, session: requests.Session) -> CheckResult:
     if not cfg.deezer.enabled:
         return CheckResult("Deezer", None, "ausgeschaltet")
     if not cfg.deezer.user_id:
-        return CheckResult("Deezer", False, "user_id fehlt in config.toml")
+        return CheckResult("Deezer", None, "keine Deezer-ID eingetragen (optional)")
     try:
         data = deezer.get_json(session, f"{deezer.API}/user/{cfg.deezer.user_id}/tracks", {"limit": 1})
     except (deezer.DeezerError, requests.RequestException, ValueError) as e:

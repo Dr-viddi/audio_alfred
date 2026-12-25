@@ -1,2 +1,6 @@
-# Batch-Dateien brauchen Windows-Zeilenenden, egal wie Git eingestellt ist.
+# Zeilenenden: im Repo und auf jedem PC LF, nur Batch-Dateien brauchen CRLF.
+* text=auto eol=lf
 *.bat text eol=crlf
+
+# Gebautes Frontend (pnpm build), in Diffs uninteressant
+src/audio_alfred/web/static/** -diff linguist-generated

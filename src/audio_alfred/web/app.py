@@ -124,11 +124,13 @@ def get_song_audio(song_id: int, db: Db) -> FileResponse:
     return FileResponse(path, media_type=AUDIO_TYPES.get(path.suffix.lower(), "application/octet-stream"))
 
 
-@api.get("/songs/{song_id}/cover", response_class=Response, responses=NOT_FOUND)
+@api.get("/songs/{song_id}/cover", response_class=Response)
 def get_song_cover(song_id: int, db: Db) -> Response:
-    cover = read_cover(_song_file(db, song_id))
+    """Das Cover aus der Datei. 204 ohne Cover: normal, also kein Fehler in der Browser-Konsole."""
+    row = db.track(song_id)
+    cover = read_cover(Path(row.file_path)) if row and row.file_path else None
     if cover is None:
-        raise HTTPException(404, "Kein Cover vorhanden.")
+        return Response(status_code=204)
     data, mime = cover
     return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
 
