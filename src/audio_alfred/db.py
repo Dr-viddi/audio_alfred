@@ -178,9 +178,6 @@ class Database:
     def begin(self) -> None:
         self.conn.execute("BEGIN")
 
-    def commit(self) -> None:
-        self.conn.execute("COMMIT")
-
     def rollback(self) -> None:
         self.conn.execute("ROLLBACK")
 

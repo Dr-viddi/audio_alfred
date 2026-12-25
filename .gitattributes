@@ -1,6 +1,8 @@
 # Zeilenenden: im Repo und auf jedem PC LF, nur Batch-Dateien brauchen CRLF.
 * text=auto eol=lf
 *.bat text eol=crlf
+# Liegt schon mit CRLF im Repo. Umwandeln würde git pull in älteren Kopien blockieren.
+sync.bat -text
 
 # Gebautes Frontend (pnpm build), in Diffs uninteressant
 src/audio_alfred/web/static/** -diff linguist-generated
