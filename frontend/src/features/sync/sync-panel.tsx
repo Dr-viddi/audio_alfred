@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 import { cn } from "cn";
 import { AlertCircle } from "lucide-react";
+import type { ReactNode } from "react";
 import type { SyncResult } from "@/api/generated";
 import {
   getSyncStatusQueryKey,
@@ -13,7 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatSongs } from "@/lib/format";
+import { formatNumber, formatSongs } from "@/lib/format";
 import { describeSync } from "./describe-sync";
 import { SyncMeter } from "./sync-meter";
 import { useSyncStatus } from "./use-sync-status";
@@ -44,16 +45,21 @@ export function SyncPanel() {
         <div className="min-w-0">
           <p className="font-semibold">{title}</p>
           <p className={cn("text-muted-foreground", running && "truncate")}>{detail}</p>
-          {!running && status.failed > 0 && (
-            <p>
-              <Link
-                to="/fehlgeschlagen"
-                className="text-highlight underline underline-offset-4 hover:no-underline"
-              >
-                {formatSongs(status.failed)} {status.failed === 1 ? "ließ" : "ließen"} sich nicht
-                laden
-              </Link>
-            </p>
+          {!running && (
+            <div className="flex flex-wrap gap-x-6">
+              {status.failed > 0 && (
+                <PanelLink to="/fehlgeschlagen">
+                  {formatSongs(status.failed)} {status.failed === 1 ? "ließ" : "ließen"} sich nicht
+                  laden
+                </PanelLink>
+              )}
+              {status.names > 0 && (
+                <PanelLink to="/namen">
+                  {formatNumber(status.names)} {status.names === 1 ? "Name sieht" : "Namen sehen"}{" "}
+                  vertauscht aus
+                </PanelLink>
+              )}
+            </div>
           )}
         </div>
         {running ? (
@@ -74,6 +80,14 @@ export function SyncPanel() {
       {actionError && <QueryError title="Das hat nicht geklappt" error={actionError} />}
       {!running && status.last_result && <LastResult result={status.last_result} />}
     </div>
+  );
+}
+
+function PanelLink({ to, children }: { to: LinkProps["to"]; children: ReactNode }) {
+  return (
+    <Link to={to} className="text-highlight underline underline-offset-4 hover:no-underline">
+      {children}
+    </Link>
   );
 }
 

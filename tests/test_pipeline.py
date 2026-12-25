@@ -24,7 +24,7 @@ def load(cfg, db):  # noqa: F811
             return hits if kind == "songs" else []
 
         listener = ConsoleListener(cfg.music_dir)
-        load_songs(cfg, db, lambda: search, listener, sleep=lambda _s: None, **options)
+        load_songs(cfg, db, lambda: search, lambda _q: [], listener, sleep=lambda _s: None, **options)
         return queries
 
     return run

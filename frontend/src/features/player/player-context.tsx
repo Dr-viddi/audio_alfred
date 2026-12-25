@@ -21,6 +21,8 @@ interface Player {
   /** Starts a song; afterwards the rest of the queue follows. */
   play: (song: Song, queue: Song[]) => void;
   setPlaying: Dispatch<SetStateAction<boolean>>;
+  /** Shows changed song information without interrupting the music. */
+  replace: (song: Song) => void;
   /** Moves through the queue. Stops at either end. */
   skip: (step: 1 | -1) => void;
 }
@@ -38,6 +40,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setPlaying(true);
   }, []);
 
+  const replace = useCallback((changed: Song) => {
+    setSong((current) => (current?.id === changed.id ? changed : current));
+    setQueue((songs) => songs.map((s) => (s.id === changed.id ? changed : s)));
+  }, []);
+
   const skip = useCallback(
     (step: 1 | -1) => {
       const next = queue[queue.findIndex((s) => s.id === song?.id) + step];
@@ -52,8 +59,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
 
   const player = useMemo(
-    () => ({ song, isPlaying, play, setPlaying, skip }),
-    [song, isPlaying, play, skip],
+    () => ({ song, isPlaying, play, setPlaying, replace, skip }),
+    [song, isPlaying, play, replace, skip],
   );
   return <PlayerContext value={player}>{children}</PlayerContext>;
 }

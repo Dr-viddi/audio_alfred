@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import {
   getSyncStatusOptions,
   listFailedSongsQueryKey,
+  listNameSuggestionsQueryKey,
   listReviewQueryKey,
   listSongsQueryKey,
 } from "@/api/generated/@tanstack/react-query.gen";
@@ -16,13 +17,14 @@ export function useSyncStatus() {
   });
 }
 
-/** Reloads songs, review list and failed songs whenever a sync has added something. Used once, in the root. */
+/** Reloads all song lists whenever a sync has added something. Used once, in the root. */
 export function useRefreshAfterSync() {
   const queryClient = useQueryClient();
   const { data } = useSyncStatus();
   const downloaded = data?.downloaded;
   const review = data?.review;
   const failed = data?.failed;
+  const names = data?.names;
 
   useEffect(() => {
     queryClient.invalidateQueries({ queryKey: listSongsQueryKey() });
@@ -35,4 +37,8 @@ export function useRefreshAfterSync() {
   useEffect(() => {
     queryClient.invalidateQueries({ queryKey: listFailedSongsQueryKey() });
   }, [queryClient, failed]);
+
+  useEffect(() => {
+    queryClient.invalidateQueries({ queryKey: listNameSuggestionsQueryKey() });
+  }, [queryClient, names]);
 }

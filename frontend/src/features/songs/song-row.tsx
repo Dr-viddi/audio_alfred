@@ -1,8 +1,10 @@
 import { cn } from "cn";
+import { Pencil } from "lucide-react";
 import { memo } from "react";
 import { songCoverUrl } from "@/api/client";
 import type { Song } from "@/api/generated";
 import { Cover } from "@/components/cover";
+import { Button } from "@/components/ui/button";
 import { formatDay, formatDuration } from "@/lib/format";
 import { SOURCE_LABELS } from "@/lib/sources";
 
@@ -10,18 +12,19 @@ interface SongRowProps {
   song: Song;
   isCurrent: boolean;
   onSelect: (song: Song) => void;
+  onEdit: (song: Song) => void;
 }
 
 /** Memoized: the list can hold well over a thousand songs. */
-export const SongRow = memo(function SongRow({ song, isCurrent, onSelect }: SongRowProps) {
+export const SongRow = memo(function SongRow({ song, isCurrent, onSelect, onEdit }: SongRowProps) {
   return (
     // content-visibility skips layout and paint for rows outside the screen
-    <li className="border-b [contain-intrinsic-size:auto_63px] [content-visibility:auto]">
+    <li className="flex items-center border-b hover:bg-card [contain-intrinsic-size:auto_63px] [content-visibility:auto]">
       <button
         type="button"
         aria-current={isCurrent || undefined}
         onClick={() => onSelect(song)}
-        className="grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_3rem] items-center gap-3 px-2.5 py-2 text-left hover:bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[auto_minmax(0,1fr)_7rem_7rem_3.5rem] md:gap-4"
+        className="grid min-w-0 flex-1 cursor-pointer grid-cols-[auto_minmax(0,1fr)_3rem] items-center gap-3 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[auto_minmax(0,1fr)_7rem_7rem_3.5rem] md:gap-4"
       >
         <Cover src={songCoverUrl(song.id)} name={song.artist ?? song.title} />
         <span className="min-w-0">
@@ -40,6 +43,15 @@ export const SongRow = memo(function SongRow({ song, isCurrent, onSelect }: Song
           {song.duration !== null && formatDuration(song.duration)}
         </span>
       </button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="mr-1 text-muted-foreground"
+        aria-label={`${song.title}: Künstler und Titel ändern`}
+        onClick={() => onEdit(song)}
+      >
+        <Pencil />
+      </Button>
     </li>
   );
 });

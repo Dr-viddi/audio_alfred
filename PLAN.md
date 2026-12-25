@@ -172,5 +172,7 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
    mit Player, Prüfliste, Einstellungen.
    Nach dem ersten großen Lauf (729 von 738 Songs) dazugekommen: automatischer Ersatz für nicht
    mehr verfügbare Videos und eine Liste der fehlgeschlagenen Songs.
+   Außerdem Künstler und Titel korrigieren. Vertauschte Namen findet `names.py` über den
+   Deezer-Katalog; Vorschläge werden nie ohne Bestätigung übernommen, weil Cover oft mehrdeutig sind.
 
 Offene Aufgaben und Ideen stehen in [TODO.md](TODO.md).

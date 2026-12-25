@@ -62,7 +62,7 @@ test.describe("with failing requests", () => {
       route.fulfill({ status: 404, json: { detail: "weg" } }),
     );
     await page.goto("/");
-    await page.getByRole("button", { name: /Erster Song/ }).click();
+    await page.getByRole("button", { name: /^Erster Song Testband/ }).click();
     const player = page.getByRole("region", { name: "Player" });
     await expect(player.getByRole("alert")).toContainText("Die Datei fehlt");
     await expect(player.getByRole("button", { name: "Abspielen" })).toBeVisible();
@@ -92,7 +92,7 @@ test("plays a song and moves through the list", async ({ page, api }) => {
   }
 
   await page.goto("/");
-  await page.getByRole("button", { name: /Erster Song/ }).click();
+  await page.getByRole("button", { name: /^Erster Song Testband/ }).click();
   const player = page.getByRole("region", { name: "Player" });
   await expect(player).toContainText("Erster Song");
   await page.getByRole("link", { name: "Einstellungen" }).click();

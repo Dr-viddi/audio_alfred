@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 SourceName = Literal["youtube", "deezer", "telegram", "shazam"]
 YouTubeId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{11}$")]
@@ -25,6 +25,23 @@ class Song(BaseModel):
     downloaded_at: datetime | None
 
 
+SongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class SongUpdate(BaseModel):
+    artist: SongText
+    title: SongText
+
+
+class NameSuggestion(BaseModel):
+    """Vorschlag für einen Song, dessen Künstler und Titel vertauscht aussehen."""
+
+    song: Song  # wie er jetzt heißt
+    artist: str
+    title: str
+    original: str | None  # ursprünglicher Name des Videos
+
+
 class SyncProblem(BaseModel):
     """Etwas, das beim letzten Lauf nicht geklappt hat."""
 
@@ -39,7 +56,7 @@ class SyncResult(BaseModel):
 
 
 class SyncStatus(BaseModel):
-    state: Literal["idle", "collecting", "matching", "downloading"]
+    state: Literal["idle", "collecting", "checking", "matching", "downloading"]
     stopping: bool
     current: str | None  # Song, der gerade bearbeitet wird
     index: int  # bearbeiteter Song in diesem Schritt, ab 1
@@ -48,6 +65,7 @@ class SyncStatus(BaseModel):
     waiting: int  # erfasst, aber noch nicht geladen
     review: int  # Songs auf der Prüfliste
     failed: int  # Songs, die sich nicht laden ließen
+    names: int  # Songs, deren Künstler und Titel vermutlich vertauscht sind
     last_result: SyncResult | None
 
 

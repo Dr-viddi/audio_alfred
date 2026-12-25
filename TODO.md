@@ -7,15 +7,13 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 
 **Einrichten und ausprobieren (am PC)**
 - [ ] Prüfliste: die zwei offenen Songs entscheiden
+- [ ] Vertauschte Namen durchgehen (Startseite: „… Namen sehen vertauscht aus“). Sind die Vorschläge
+      brauchbar, und fehlen welche?
 - [ ] Deezer-ID in den Einstellungen eintragen und die Favoriten laden. Danach prüfen, ob auf der
       Prüfliste zu viele oder zu wenige Songs landen
 - [ ] Telegram-Kanal einrichten und einen YouTube-Link vom Handy teilen
 - [ ] Einen Song aus Shazam (Android) in den Kanal teilen. Den genauen Text brauchen wir, um die
       Erkennung zu prüfen
-
-**Bauen**
-- [ ] Künstler und Titel in der App korrigieren, auch in den Tags und im Dateinamen. Bei Covern sind
-      sie manchmal vertauscht, z. B. „Griechischer Wein“ als Künstler
 
 ## Ideen
 
@@ -44,6 +42,8 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 
 ## Erledigt
 
+- [x] Künstler und Titel in der App korrigieren, mit Vorschlägen für vertauschte Namen und
+      Duplikaterkennung in beiden Richtungen
 - [x] „Später ansehen“ laden: 736 von 738 Songs (25.12.2026)
 - [x] Ersatz für nicht mehr verfügbare Videos, 7 von 9 automatisch gefunden
 - [x] Oberfläche mit Player, Prüfliste und Einstellungen

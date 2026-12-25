@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckSetupData, CheckSetupResponses, ChooseReviewCandidateData, ChooseReviewCandidateErrors, ChooseReviewCandidateResponses, FinishTelegramLoginData, FinishTelegramLoginErrors, FinishTelegramLoginResponses, GetSettingsData, GetSettingsResponses, GetSongAudioData, GetSongAudioErrors, GetSongAudioResponses, GetSongCoverData, GetSongCoverErrors, GetSongCoverResponses, GetSyncStatusData, GetSyncStatusResponses, ImportShazamHistoryData, ImportShazamHistoryErrors, ImportShazamHistoryResponses, ListFailedSongsData, ListFailedSongsResponses, ListReviewData, ListReviewResponses, ListSongsData, ListSongsResponses, OpenMusicFolderData, OpenMusicFolderErrors, OpenMusicFolderResponses, RequestTelegramCodeData, RequestTelegramCodeErrors, RequestTelegramCodeResponses, RetryFailedSongsData, RetryFailedSongsResponses, SearchReviewCandidatesData, SearchReviewCandidatesErrors, SearchReviewCandidatesResponses, SkipReviewItemData, SkipReviewItemErrors, SkipReviewItemResponses, StartSyncData, StartSyncResponses, StopSyncData, StopSyncResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses } from './types.gen';
+import type { CheckSetupData, CheckSetupResponses, ChooseReviewCandidateData, ChooseReviewCandidateErrors, ChooseReviewCandidateResponses, FinishTelegramLoginData, FinishTelegramLoginErrors, FinishTelegramLoginResponses, GetSettingsData, GetSettingsResponses, GetSongAudioData, GetSongAudioErrors, GetSongAudioResponses, GetSongCoverData, GetSongCoverErrors, GetSongCoverResponses, GetSyncStatusData, GetSyncStatusResponses, ImportShazamHistoryData, ImportShazamHistoryErrors, ImportShazamHistoryResponses, KeepSongNameData, KeepSongNameErrors, KeepSongNameResponses, ListFailedSongsData, ListFailedSongsResponses, ListNameSuggestionsData, ListNameSuggestionsResponses, ListReviewData, ListReviewResponses, ListSongsData, ListSongsResponses, OpenMusicFolderData, OpenMusicFolderErrors, OpenMusicFolderResponses, RequestTelegramCodeData, RequestTelegramCodeErrors, RequestTelegramCodeResponses, RetryFailedSongsData, RetryFailedSongsResponses, SearchReviewCandidatesData, SearchReviewCandidatesErrors, SearchReviewCandidatesResponses, SkipReviewItemData, SkipReviewItemErrors, SkipReviewItemResponses, StartSyncData, StartSyncResponses, StopSyncData, StopSyncResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses, UpdateSongData, UpdateSongErrors, UpdateSongResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -22,6 +22,32 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
  * List Songs
  */
 export const listSongs = <ThrowOnError extends boolean = false>(options?: Options<ListSongsData, ThrowOnError>): RequestResult<ListSongsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListSongsResponses, unknown, ThrowOnError>({ url: '/api/songs', ...options });
+
+/**
+ * Update Song
+ *
+ * Künstler und Titel ändern, auch in der Datei und im Dateinamen.
+ */
+export const updateSong = <ThrowOnError extends boolean = false>(options: Options<UpdateSongData, ThrowOnError>): RequestResult<UpdateSongResponses, UpdateSongErrors, ThrowOnError> => (options.client ?? client).patch<UpdateSongResponses, UpdateSongErrors, ThrowOnError>({
+    url: '/api/songs/{song_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Name Suggestions
+ */
+export const listNameSuggestions = <ThrowOnError extends boolean = false>(options?: Options<ListNameSuggestionsData, ThrowOnError>): RequestResult<ListNameSuggestionsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListNameSuggestionsResponses, unknown, ThrowOnError>({ url: '/api/names', ...options });
+
+/**
+ * Keep Song Name
+ *
+ * Der jetzige Name stimmt, den Vorschlag verwerfen.
+ */
+export const keepSongName = <ThrowOnError extends boolean = false>(options: Options<KeepSongNameData, ThrowOnError>): RequestResult<KeepSongNameResponses, KeepSongNameErrors, ThrowOnError> => (options.client ?? client).post<KeepSongNameResponses, KeepSongNameErrors, ThrowOnError>({ url: '/api/names/{song_id}/keep', ...options });
 
 /**
  * Get Song Audio

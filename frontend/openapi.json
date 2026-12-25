@@ -27,6 +27,131 @@
         }
       }
     },
+    "/api/songs/{song_id}": {
+      "patch": {
+        "summary": "Update Song",
+        "description": "Künstler und Titel ändern, auch in der Datei und im Dateinamen.",
+        "operationId": "update_song",
+        "parameters": [
+          {
+            "name": "song_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Song Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SongUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Song"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/names": {
+      "get": {
+        "summary": "List Name Suggestions",
+        "operationId": "list_name_suggestions",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NameSuggestion"
+                  },
+                  "type": "array",
+                  "title": "Response List Name Suggestions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/names/{song_id}/keep": {
+      "post": {
+        "summary": "Keep Song Name",
+        "description": "Der jetzige Name stimmt, den Vorschlag verwerfen.",
+        "operationId": "keep_song_name",
+        "parameters": [
+          {
+            "name": "song_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Song Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/songs/{song_id}/audio": {
       "get": {
         "summary": "Get Song Audio",
@@ -772,6 +897,41 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "NameSuggestion": {
+        "properties": {
+          "song": {
+            "$ref": "#/components/schemas/Song"
+          },
+          "artist": {
+            "type": "string",
+            "title": "Artist"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          }
+        },
+        "type": "object",
+        "required": [
+          "song",
+          "artist",
+          "title",
+          "original"
+        ],
+        "title": "NameSuggestion",
+        "description": "Vorschlag für einen Song, dessen Künstler und Titel vertauscht aussehen."
+      },
       "ReviewCandidate": {
         "properties": {
           "youtube_id": {
@@ -1136,6 +1296,28 @@
         ],
         "title": "Song"
       },
+      "SongUpdate": {
+        "properties": {
+          "artist": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Artist"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "artist",
+          "title"
+        ],
+        "title": "SongUpdate"
+      },
       "SyncProblem": {
         "properties": {
           "subject": {
@@ -1188,6 +1370,7 @@
             "enum": [
               "idle",
               "collecting",
+              "checking",
               "matching",
               "downloading"
             ],
@@ -1232,6 +1415,10 @@
             "type": "integer",
             "title": "Failed"
           },
+          "names": {
+            "type": "integer",
+            "title": "Names"
+          },
           "last_result": {
             "anyOf": [
               {
@@ -1254,6 +1441,7 @@
           "waiting",
           "review",
           "failed",
+          "names",
           "last_result"
         ],
         "title": "SyncStatus"

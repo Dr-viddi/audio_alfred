@@ -11,7 +11,7 @@ from pathlib import Path
 
 from .failures import is_unavailable
 from .models import Source, Status, Track
-from .text import dedup_key
+from .text import dedup_key, dedup_keys
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS tracks (
@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     note         TEXT,
     attempts     INTEGER NOT NULL DEFAULT 0,
     downloaded_at TEXT,
+    name_checked INTEGER NOT NULL DEFAULT 0,  -- Künstler/Titel geprüft (names.py) oder von Hand geändert
     UNIQUE (source, source_id)
 );
 CREATE INDEX IF NOT EXISTS idx_tracks_youtube ON tracks(youtube_id);
@@ -53,6 +54,12 @@ CREATE TABLE IF NOT EXISTS candidates (
     duration   INTEGER,
     score      REAL NOT NULL,
     PRIMARY KEY (track_id, rank)
+);
+
+CREATE TABLE IF NOT EXISTS name_suggestions (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+    artist   TEXT NOT NULL,
+    title    TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS dead_videos (
@@ -141,6 +148,8 @@ class Database:
         existing = {r["name"] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         self.conn.executescript(SCHEMA)
         self._add_download_dates()
+        if "name_checked" not in self._columns():
+            self.conn.execute("ALTER TABLE tracks ADD COLUMN name_checked INTEGER NOT NULL DEFAULT 0")
         if "tracks" in existing and "dead_videos" not in existing:
             self._collect_dead_videos()
 
@@ -154,10 +163,12 @@ class Database:
             [(r["youtube_id"],) for r in rows if is_unavailable(r["note"] or "")],
         )
 
+    def _columns(self) -> set[str]:
+        return {r["name"] for r in self.conn.execute("PRAGMA table_info(tracks)")}
+
     def _add_download_dates(self) -> None:
         """Ältere Version: Spalte downloaded_at ergänzen."""
-        columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(tracks)")}
-        if "downloaded_at" in columns:
+        if "downloaded_at" in self._columns():
             return
         self.conn.execute("ALTER TABLE tracks ADD COLUMN downloaded_at TEXT")
         # Für schon geladene Songs gilt das Datum der Datei.
@@ -182,7 +193,7 @@ class Database:
         self.conn.execute("ROLLBACK")
 
     # --- Songs ---------------------------------------------------------
-    def _find_duplicate(self, track: Track, key: str | None) -> int | None:
+    def _find_duplicate(self, track: Track) -> int | None:
         if track.youtube_id:
             row = self.conn.execute(
                 "SELECT id FROM tracks WHERE youtube_id = ? AND duplicate_of IS NULL "
@@ -199,7 +210,7 @@ class Database:
             ).fetchone()
             if row:
                 return row["id"]
-        if key:
+        for key in dedup_keys(track.artist, track.title):
             row = self.conn.execute(
                 "SELECT id FROM tracks WHERE dedup_key = ? AND duplicate_of IS NULL "
                 "AND status NOT IN (?, ?) ORDER BY id LIMIT 1",
@@ -221,7 +232,7 @@ class Database:
         duplicate_of = None
         status = track.status or Status.NEW
         if status == Status.NEW:
-            duplicate_of = self._find_duplicate(track, key)
+            duplicate_of = self._find_duplicate(track)
             if duplicate_of is not None:
                 status = Status.DUPLICATE
 
@@ -391,14 +402,14 @@ class Database:
     # --- Nach dem Laden --------------------------------------------------
     def find_downloaded(self, artist: str | None, title: str | None, except_id: int) -> int | None:
         """Ist derselbe Song (gleicher Künstler und Titel) schon geladen?"""
-        key = dedup_key(artist, title)
-        if not key:
-            return None
-        row = self.conn.execute(
-            "SELECT id FROM tracks WHERE dedup_key = ? AND status = ? AND id != ? ORDER BY id LIMIT 1",
-            (key, Status.DOWNLOADED, except_id),
-        ).fetchone()
-        return row["id"] if row else None
+        for key in dedup_keys(artist, title):
+            row = self.conn.execute(
+                "SELECT id FROM tracks WHERE dedup_key = ? AND status = ? AND id != ? ORDER BY id LIMIT 1",
+                (key, Status.DOWNLOADED, except_id),
+            ).fetchone()
+            if row:
+                return row["id"]
+        return None
 
     def mark_downloaded(
         self,
@@ -483,6 +494,42 @@ class Database:
         return self.conn.execute(
             "UPDATE tracks SET status = ?, attempts = 0, note = NULL WHERE status = ?", (Status.NEW, Status.FAILED)
         ).rowcount
+
+    # --- Künstler und Titel korrigieren ----------------------------------
+    def unchecked_names(self) -> list[TrackRow]:
+        """Geladene Songs, deren Name aus einem Videotitel stammt und noch nicht geprüft ist."""
+        rows = self.conn.execute(
+            f"SELECT {_ROW_COLUMNS} FROM tracks WHERE status = ? AND name_checked = 0 "
+            "AND deezer_id IS NULL AND artist IS NOT NULL AND title IS NOT NULL ORDER BY id",
+            (Status.DOWNLOADED,),
+        )
+        return [TrackRow(**dict(r)) for r in rows]
+
+    def confirm_name(self, track_id: int) -> None:
+        self.conn.execute("DELETE FROM name_suggestions WHERE track_id = ?", (track_id,))
+        self.conn.execute("UPDATE tracks SET name_checked = 1 WHERE id = ?", (track_id,))
+
+    def suggest_name(self, track_id: int, artist: str, title: str) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO name_suggestions VALUES (?, ?, ?)", (track_id, artist, title)
+        )
+        self.conn.execute("UPDATE tracks SET name_checked = 1 WHERE id = ?", (track_id,))
+
+    def name_suggestions(self) -> list[tuple[TrackRow, str, str]]:
+        """Offene Vorschläge: (Song, neuer Künstler, neuer Titel)."""
+        rows = self.conn.execute(
+            "SELECT track_id, artist, title FROM name_suggestions "
+            "WHERE track_id IN (SELECT id FROM tracks WHERE status = ?) ORDER BY track_id",
+            (Status.DOWNLOADED,),
+        ).fetchall()
+        return [(row, r["artist"], r["title"]) for r in rows if (row := self.track(r["track_id"]))]
+
+    def rename(self, track_id: int, file_path: Path, artist: str, title: str) -> None:
+        self.conn.execute(
+            "UPDATE tracks SET artist = ?, title = ?, dedup_key = ?, file_path = ? WHERE id = ?",
+            (artist, title, dedup_key(artist, title), str(file_path), track_id),
+        )
+        self.confirm_name(track_id)
 
     def known_files(self) -> set[str]:
         rows = self.conn.execute("SELECT file_path FROM tracks WHERE file_path IS NOT NULL")

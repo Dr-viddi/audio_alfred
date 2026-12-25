@@ -1,5 +1,6 @@
 import type {
   FailedSong,
+  NameSuggestion,
   ReviewItem,
   Settings,
   Song,
@@ -34,8 +35,24 @@ export const idle: SyncStatus = {
   waiting: 0,
   review: 2,
   failed: 0,
+  names: 0,
   last_result: null,
 };
+
+export const names: NameSuggestion[] = [
+  {
+    song: song(1, "Erster Song", "Testband", "youtube"),
+    artist: "Testband",
+    title: "Erster Song",
+    original: "Erster Song - Testband [HD]",
+  },
+  {
+    song: song(3, "Testband", "Dritter Song", "telegram"),
+    artist: "Dritter Song",
+    title: "Testband",
+    original: null,
+  },
+];
 
 export const failed: FailedSong[] = [
   {

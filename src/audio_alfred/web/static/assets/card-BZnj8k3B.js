@@ -1,0 +1,1 @@
+import{gt as e,rt as t}from"./index-D7-dYZy1.js";var n=e();function r({className:e,...r}){return n.jsx(`div`,{"data-slot":`card`,className:t(`flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm`,e),...r})}export{r as t};

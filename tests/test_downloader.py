@@ -454,6 +454,7 @@ def test_cli_sync_downloads(tmp_path, youtube, monkeypatch, capsys):
     youtube[ID_A] = {"title": "Peter Fox - Haus am See"}
     youtube[ID_B] = FetchError("Video unavailable")
     monkeypatch.setattr(cli, "ytmusic_search", lambda: lambda query, kind: [])
+    monkeypatch.setattr(cli, "deezer_lookup", lambda _session: lambda query: [])
     args = ["-c", str(tmp_path / "config.toml"), "sync"]
 
     assert cli.main([*args, "--dry-run"]) == 0

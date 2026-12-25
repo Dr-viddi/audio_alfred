@@ -93,6 +93,45 @@ def test_songs_audio_and_cover(client, db, tmp_path):
     assert [client.get(f"/api/songs/{i}/cover").status_code for i in (2, 99)] == [204, 204]
 
 
+@needs_ffmpeg
+def test_names_are_checked_during_sync_and_corrected(client, db, session, tmp_path, monkeypatch):
+    path = tmp_path / "Kiss the Rain - Yiruma.opus"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", "libopus", str(path)],
+                   check=True)
+    track = youtube_track("aaaaaaaaaaa", "Kiss the Rain", "Yiruma")
+    track.raw = "Kiss the Rain - Yiruma | Piano | https://www.youtube.com/watch?v=aaaaaaaaaaa"
+    db.add_track(track)
+    db.mark_downloaded(1, path)
+    db.add_track(youtube_track("bbbbbbbbbbb", "Yiruma", "Kiss the Rain"))  # Duplikat, andersherum
+    assert client.get("/api/sync").json()["waiting"] == 0
+    monkeypatch.setattr(sync.youtube, "fetch_watch_later", lambda _cfg: [])
+    session.routes = {"https://api.deezer.com/search": FakeResponse(
+        "d", json_data={"data": [{"title": "Kiss the Rain", "artist": {"name": "Yiruma"}}]})}
+    client.post("/api/sync/start")
+    client.app.state.alfred.job.wait(5)
+    status = client.get("/api/sync").json()
+    assert (status["names"], status["last_result"]["problems"]) == (1, [])
+    (item,) = client.get("/api/names").json()
+    assert (item["song"]["artist"], item["artist"], item["title"]) == ("Kiss the Rain", "Yiruma", "Kiss the Rain")
+    assert item["original"] == "Kiss the Rain - Yiruma | Piano"
+
+    song = client.patch("/api/songs/1", json={"artist": " Yiruma ", "title": "Kiss the Rain"}).json()
+    assert (song["artist"], song["title"]) == ("Yiruma", "Kiss the Rain")
+    assert (tmp_path / "Yiruma - Kiss the Rain.opus").exists() and not path.exists()
+    assert client.get("/api/songs/1/audio").status_code == 200
+    assert client.get("/api/names").json() == []
+    assert client.patch("/api/songs/1", json={"artist": "  ", "title": "x"}).status_code == 422
+    assert client.patch("/api/songs/99", json={"artist": "a", "title": "x"}).status_code == 404
+
+
+def test_keep_name(client, db, tmp_path):
+    db.add_track(youtube_track("aaaaaaaaaaa"))
+    db.mark_downloaded(1, tmp_path / "x.opus")
+    db.suggest_name(1, "Leiser", "LEA")
+    assert client.post("/api/names/1/keep").status_code == 204
+    assert client.get("/api/names").json() == [] and db.unchecked_names() == []
+
+
 def test_old_database_gets_download_dates(tmp_path):
     song = tmp_path / "a.opus"
     song.write_bytes(b"x")

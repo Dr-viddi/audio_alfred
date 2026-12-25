@@ -14,12 +14,13 @@ from ..downloader import Event, Outcome, Summary
 from ..lock import sync_lock
 from ..matcher import MatchOutcome, MatchSummary, SearchFn
 from ..models import SOURCE_LABELS
+from ..names import LookupFn, NamesSummary
 from ..pipeline import load_songs
 from ..sync import run_sync
 
 log = logging.getLogger(__name__)
 
-State = Literal["idle", "collecting", "matching", "downloading"]
+State = Literal["idle", "collecting", "checking", "matching", "downloading"]
 
 
 @dataclass(frozen=True)
@@ -85,13 +86,21 @@ class JobListener:
         if summary.aborted:
             self._problems.append(Problem("Vorzeitig beendet", summary.aborted))
 
+    def checking_name(self, i: int, total: int, row: TrackRow) -> None:
+        self._update(state="checking", current=row.display(), index=i, total=total)
+
+    def names_done(self, summary: NamesSummary) -> None:
+        if summary.error:
+            self._problems.append(Problem("Namen prüfen", summary.error))
+
 
 class SyncJob:
     """Höchstens ein Sync gleichzeitig. Gelesen wird aus vielen Threads, geändert unter Lock."""
 
-    def __init__(self, load: Callable[[], Config], search: Callable[[], SearchFn]):
+    def __init__(self, load: Callable[[], Config], search: Callable[[], SearchFn], lookup: LookupFn):
         self._load = load
         self._search = search
+        self._lookup = lookup
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -155,7 +164,7 @@ class SyncJob:
 
         listener = JobListener(self._update, problems)
         try:
-            load_songs(cfg, db, self._search, listener, sleep=self._sleep, should_stop=stopped)
+            load_songs(cfg, db, self._search, self._lookup, listener, sleep=self._sleep, should_stop=stopped)
         except Exception as e:  # z. B. ffmpeg fehlt
             log.debug("Laden abgebrochen", exc_info=True)
             problems.append(Problem("Download", str(e) or type(e).__name__))

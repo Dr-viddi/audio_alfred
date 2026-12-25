@@ -78,6 +78,10 @@ Prüfliste durch und änderst die Einstellungen, auch Deezer und Telegram.
 - Andere Fehler werden bis zu dreimal versucht. Was dann noch fehlt, steht mit Grund und Link in
   der Oberfläche unter **„… Songs ließen sich nicht laden“** und hier:
   `uv run alfred list --status failed`.
+- Heißt ein Video „Titel - Künstler“, landet der Song unter falschem Namen. Alfred schlägt solche
+  Songs im Deezer-Katalog nach (ohne Anmeldung) und zeigt auf der Startseite **„… Namen sehen
+  vertauscht aus“**. Geändert wird nur, was du bestätigst. Jeden Namen kannst du auch selbst mit
+  dem Stift in der Songliste ändern. Datei und Tags werden mit umbenannt.
 - Löschst du eine Datei aus dem Musikordner, wird sie **nicht** wieder geladen.
 - Dateien, die schon im Musikordner liegen, werden erkannt und nicht doppelt geladen. Das gilt
   auch, wenn die Datenbank verloren geht, etwa nach einem neu aufgesetzten PC.

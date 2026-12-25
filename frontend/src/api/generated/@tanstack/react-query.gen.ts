@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { checkSetup, chooseReviewCandidate, finishTelegramLogin, getSettings, getSongAudio, getSongCover, getSyncStatus, importShazamHistory, listFailedSongs, listReview, listSongs, openMusicFolder, type Options, requestTelegramCode, retryFailedSongs, searchReviewCandidates, skipReviewItem, startSync, stopSync, updateSettings } from '../sdk.gen';
-import type { CheckSetupData, CheckSetupResponse, ChooseReviewCandidateData, ChooseReviewCandidateError, ChooseReviewCandidateResponse, FinishTelegramLoginData, FinishTelegramLoginError, FinishTelegramLoginResponse, GetSettingsData, GetSettingsResponse, GetSongAudioData, GetSongAudioError, GetSongCoverData, GetSongCoverError, GetSyncStatusData, GetSyncStatusResponse, ImportShazamHistoryData, ImportShazamHistoryError, ImportShazamHistoryResponse, ListFailedSongsData, ListFailedSongsResponse, ListReviewData, ListReviewResponse, ListSongsData, ListSongsResponse, OpenMusicFolderData, OpenMusicFolderError, OpenMusicFolderResponse, RequestTelegramCodeData, RequestTelegramCodeError, RequestTelegramCodeResponse, RetryFailedSongsData, RetryFailedSongsResponse, SearchReviewCandidatesData, SearchReviewCandidatesError, SearchReviewCandidatesResponse, SkipReviewItemData, SkipReviewItemError, SkipReviewItemResponse, StartSyncData, StartSyncResponse, StopSyncData, StopSyncResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse } from '../types.gen';
+import { checkSetup, chooseReviewCandidate, finishTelegramLogin, getSettings, getSongAudio, getSongCover, getSyncStatus, importShazamHistory, keepSongName, listFailedSongs, listNameSuggestions, listReview, listSongs, openMusicFolder, type Options, requestTelegramCode, retryFailedSongs, searchReviewCandidates, skipReviewItem, startSync, stopSync, updateSettings, updateSong } from '../sdk.gen';
+import type { CheckSetupData, CheckSetupResponse, ChooseReviewCandidateData, ChooseReviewCandidateError, ChooseReviewCandidateResponse, FinishTelegramLoginData, FinishTelegramLoginError, FinishTelegramLoginResponse, GetSettingsData, GetSettingsResponse, GetSongAudioData, GetSongAudioError, GetSongCoverData, GetSongCoverError, GetSyncStatusData, GetSyncStatusResponse, ImportShazamHistoryData, ImportShazamHistoryError, ImportShazamHistoryResponse, KeepSongNameData, KeepSongNameError, KeepSongNameResponse, ListFailedSongsData, ListFailedSongsResponse, ListNameSuggestionsData, ListNameSuggestionsResponse, ListReviewData, ListReviewResponse, ListSongsData, ListSongsResponse, OpenMusicFolderData, OpenMusicFolderError, OpenMusicFolderResponse, RequestTelegramCodeData, RequestTelegramCodeError, RequestTelegramCodeResponse, RetryFailedSongsData, RetryFailedSongsResponse, SearchReviewCandidatesData, SearchReviewCandidatesError, SearchReviewCandidatesResponse, SkipReviewItemData, SkipReviewItemError, SkipReviewItemResponse, StartSyncData, StartSyncResponse, StopSyncData, StopSyncResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse, UpdateSongData, UpdateSongError, UpdateSongResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -56,6 +56,62 @@ export const listSongsOptions = (options?: Options<ListSongsData>) => queryOptio
     },
     queryKey: listSongsQueryKey(options)
 });
+
+/**
+ * Update Song
+ *
+ * Künstler und Titel ändern, auch in der Datei und im Dateinamen.
+ */
+export const updateSongMutation = (options?: Partial<Options<UpdateSongData>>): UseMutationOptions<UpdateSongResponse, UpdateSongError, Options<UpdateSongData>> => {
+    const mutationOptions: UseMutationOptions<UpdateSongResponse, UpdateSongError, Options<UpdateSongData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await updateSong({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listNameSuggestionsQueryKey = (options?: Options<ListNameSuggestionsData>) => createQueryKey('listNameSuggestions', options);
+
+/**
+ * List Name Suggestions
+ */
+export const listNameSuggestionsOptions = (options?: Options<ListNameSuggestionsData>) => queryOptions<ListNameSuggestionsResponse, DefaultError, ListNameSuggestionsResponse, ReturnType<typeof listNameSuggestionsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listNameSuggestions({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listNameSuggestionsQueryKey(options)
+});
+
+/**
+ * Keep Song Name
+ *
+ * Der jetzige Name stimmt, den Vorschlag verwerfen.
+ */
+export const keepSongNameMutation = (options?: Partial<Options<KeepSongNameData>>): UseMutationOptions<KeepSongNameResponse, KeepSongNameError, Options<KeepSongNameData>> => {
+    const mutationOptions: UseMutationOptions<KeepSongNameResponse, KeepSongNameError, Options<KeepSongNameData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await keepSongName({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
 
 export const getSongAudioQueryKey = (options: Options<GetSongAudioData>) => createQueryKey('getSongAudio', options);
 

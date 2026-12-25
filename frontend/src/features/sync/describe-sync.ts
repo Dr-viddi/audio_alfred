@@ -14,6 +14,8 @@ export function describeSync(status: SyncStatus): { title: string; detail: strin
         title: "Schaue nach neuen Songs",
         detail: status.stopping ? detail : "Deine Listen werden abgefragt.",
       };
+    case "checking":
+      return { title: `Prüfe Künstler und Titel: ${position}`, detail };
     case "matching":
       return { title: `Suche Song ${position} bei YouTube Music`, detail };
     case "downloading":

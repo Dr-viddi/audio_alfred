@@ -15,6 +15,7 @@ from .downloader import MAX_ATTEMPTS, Event, Outcome, SetupError, Summary
 from .lock import sync_lock
 from .matcher import MatchOutcome, MatchSummary, ytmusic_search
 from .models import SOURCE_LABELS, STATUS_LABELS, Source, Status
+from .names import NamesSummary, deezer_lookup
 from .net import make_session
 from .pipeline import load_songs
 from .sync import SourceReport, run_sync
@@ -161,6 +162,20 @@ class ConsoleListener:
             self.ok = False
             print(f"Vorzeitig beendet: {summary.aborted}")
 
+    def checking_name(self, i: int, total: int, row: TrackRow) -> None:
+        self.idle = False
+        if i == 1:
+            print()
+        print(f"\rPrüfe Künstler und Titel: {i} von {total}", end="", flush=True)
+        self._open_line = True
+
+    def names_done(self, summary: NamesSummary) -> None:
+        self.close_line()
+        if summary.error:
+            print(f"Namen nicht vollständig geprüft. {summary.error}")
+        if summary.suspicious:
+            print(f"{summary.suspicious} Namen sehen vertauscht aus. Korrigieren in der Oberfläche: Alfred.bat")
+
     def close_line(self) -> None:
         if self._open_line:
             print()
@@ -172,7 +187,9 @@ def _load(cfg: Config, db: Database, args: argparse.Namespace, only: set[Source]
         db.reset_failed()
     listener = ConsoleListener(cfg.music_dir)
     try:
-        load_songs(cfg, db, ytmusic_search, listener, only=only, limit=args.limit)
+        load_songs(
+            cfg, db, ytmusic_search, deezer_lookup(make_session()), listener, only=only, limit=args.limit
+        )
     finally:
         listener.close_line()
     if listener.idle:

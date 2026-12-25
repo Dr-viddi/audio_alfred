@@ -12,6 +12,7 @@ const idle: SyncStatus = {
   waiting: 0,
   review: 0,
   failed: 0,
+  names: 0,
   last_result: null,
 };
 

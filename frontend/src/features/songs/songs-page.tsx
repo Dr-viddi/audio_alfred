@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { usePlayer } from "@/features/player/player-context";
 import { SyncPanel } from "@/features/sync/sync-panel";
 import { SOURCE_LABELS, SOURCE_NAMES } from "@/lib/sources";
+import { EditSongDialog } from "./edit-song-dialog";
 import { filterSongs } from "./filter-songs";
 import { SongRow } from "./song-row";
 
@@ -82,6 +83,7 @@ export function SongsPage({ query, source, onFilterChange }: SongsPageProps) {
 function SongList({ query, source }: Filter) {
   const { data: songs, isPending, error, refetch } = useQuery(listSongsOptions());
   const { song: current, play, setPlaying } = usePlayer();
+  const [editing, setEditing] = useState<Song | null>(null);
   const deferredQuery = useDeferredValue(query);
   const visible = useMemo(
     () => filterSongs(songs ?? [], deferredQuery, source),
@@ -137,10 +139,19 @@ function SongList({ query, source }: Filter) {
     );
   }
   return (
-    <ul aria-label="Songs">
-      {visible.map((song) => (
-        <SongRow key={song.id} song={song} isCurrent={song.id === currentId} onSelect={select} />
-      ))}
-    </ul>
+    <>
+      <ul aria-label="Songs">
+        {visible.map((song) => (
+          <SongRow
+            key={song.id}
+            song={song}
+            isCurrent={song.id === currentId}
+            onSelect={select}
+            onEdit={setEditing}
+          />
+        ))}
+      </ul>
+      <EditSongDialog song={editing} onClose={() => setEditing(null)} />
+    </>
   );
 }

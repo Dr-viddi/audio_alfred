@@ -146,6 +146,11 @@ def normalize_title(title: str) -> str:
     return fold(t)
 
 
+def dedup_keys(artist: str | None, title: str | None) -> list[str]:
+    """Der Schlüssel in beiden Richtungen, für Videos, die „Titel - Künstler“ heißen."""
+    return [key for key in (dedup_key(artist, title), dedup_key(title, artist)) if key]
+
+
 def dedup_key(artist: str | None, title: str | None) -> str | None:
     """Schlüssel, um denselben Song aus verschiedenen Quellen zu erkennen."""
     if not artist or not title:

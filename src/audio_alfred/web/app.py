@@ -23,9 +23,11 @@ from ..config import Config, load_config
 from ..db import Candidate, Database, TrackRow
 from ..downloader import MAX_ATTEMPTS
 from ..failures import explain
+from ..library import RenameError, rename_song
 from ..links import LinkKind, parse_message
 from ..matcher import SearchFn, differences, find_candidates, ytmusic_search
 from ..models import Source, Status
+from ..names import deezer_lookup
 from ..net import make_session
 from ..resolvers import Resolver
 from ..sources import shazam, telegram
@@ -61,7 +63,7 @@ class AppState:
         self.config_path = config_path
         self.search = search
         self.session = session
-        self.job = SyncJob(self.load, search)
+        self.job = SyncJob(self.load, search, deezer_lookup(session))
         self.login: PendingLogin | None = None
 
     def load(self) -> Config:
@@ -95,20 +97,52 @@ api = APIRouter(prefix="/api")
 # --- Songs -------------------------------------------------------------------
 
 
+def _song(r: TrackRow) -> s.Song:
+    return s.Song(
+        id=r.id,
+        artist=r.artist,
+        title=r.title or r.display(),
+        album=r.album,
+        duration=r.duration,
+        source=r.source,
+        downloaded_at=r.downloaded_at,
+    )
+
+
 @api.get("/songs")
 def list_songs(db: Db) -> list[s.Song]:
+    return [_song(r) for r in db.library()]
+
+
+@api.patch("/songs/{song_id}", responses={**ERROR, **NOT_FOUND})
+def update_song(song_id: int, body: s.SongUpdate, db: Db) -> s.Song:
+    """Künstler und Titel ändern, auch in der Datei und im Dateinamen."""
+    row = db.track(song_id)
+    if row is None or row.status != Status.DOWNLOADED:
+        raise HTTPException(404, "Diesen Song gibt es nicht mehr.")
+    try:
+        return _song(rename_song(db, row, body.artist, body.title))
+    except RenameError as e:
+        raise HTTPException(400, str(e)) from e
+
+
+@api.get("/names")
+def list_name_suggestions(db: Db) -> list[s.NameSuggestion]:
     return [
-        s.Song(
-            id=r.id,
-            artist=r.artist,
-            title=r.title or r.display(),
-            album=r.album,
-            duration=r.duration,
-            source=r.source,
-            downloaded_at=r.downloaded_at,
+        s.NameSuggestion(
+            song=_song(row),
+            artist=artist,
+            title=title,
+            original=row.raw.rsplit(" | https://", 1)[0] if row.raw else None,
         )
-        for r in db.library()
+        for row, artist, title in db.name_suggestions()
     ]
+
+
+@api.post("/names/{song_id}/keep", status_code=204)
+def keep_song_name(song_id: int, db: Db) -> None:
+    """Der jetzige Name stimmt, den Vorschlag verwerfen."""
+    db.confirm_name(song_id)
 
 
 def _song_file(db: Database, song_id: int) -> Path:
@@ -166,6 +200,7 @@ def _sync_status(state: AppState, db: Database) -> s.SyncStatus:
         waiting=counts.get(Status.NEW, 0),
         review=counts.get(Status.REVIEW, 0),
         failed=counts.get(Status.FAILED, 0),
+        names=len(db.name_suggestions()),
         last_result=s.SyncResult(
             downloaded=last.downloaded,
             stopped=last.stopped,

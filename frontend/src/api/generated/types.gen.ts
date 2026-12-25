@@ -87,6 +87,27 @@ export type HttpValidationError = {
 };
 
 /**
+ * NameSuggestion
+ *
+ * Vorschlag für einen Song, dessen Künstler und Titel vertauscht aussehen.
+ */
+export type NameSuggestion = {
+    song: Song;
+    /**
+     * Artist
+     */
+    artist: string;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Original
+     */
+    original: string | null;
+};
+
+/**
  * ReviewCandidate
  */
 export type ReviewCandidate = {
@@ -274,6 +295,20 @@ export type Song = {
 };
 
 /**
+ * SongUpdate
+ */
+export type SongUpdate = {
+    /**
+     * Artist
+     */
+    artist: string;
+    /**
+     * Title
+     */
+    title: string;
+};
+
+/**
  * SyncProblem
  *
  * Etwas, das beim letzten Lauf nicht geklappt hat.
@@ -314,7 +349,7 @@ export type SyncStatus = {
     /**
      * State
      */
-    state: 'idle' | 'collecting' | 'matching' | 'downloading';
+    state: 'idle' | 'collecting' | 'checking' | 'matching' | 'downloading';
     /**
      * Stopping
      */
@@ -347,6 +382,10 @@ export type SyncStatus = {
      * Failed
      */
     failed: number;
+    /**
+     * Names
+     */
+    names: number;
     last_result: SyncResult | null;
 };
 
@@ -473,6 +512,92 @@ export type ListSongsResponses = {
 };
 
 export type ListSongsResponse = ListSongsResponses[keyof ListSongsResponses];
+
+export type UpdateSongData = {
+    body: SongUpdate;
+    path: {
+        /**
+         * Song Id
+         */
+        song_id: number;
+    };
+    query?: never;
+    url: '/api/songs/{song_id}';
+};
+
+export type UpdateSongErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorMessage;
+    /**
+     * Not Found
+     */
+    404: ErrorMessage;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateSongError = UpdateSongErrors[keyof UpdateSongErrors];
+
+export type UpdateSongResponses = {
+    /**
+     * Successful Response
+     */
+    200: Song;
+};
+
+export type UpdateSongResponse = UpdateSongResponses[keyof UpdateSongResponses];
+
+export type ListNameSuggestionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/names';
+};
+
+export type ListNameSuggestionsResponses = {
+    /**
+     * Response List Name Suggestions
+     *
+     * Successful Response
+     */
+    200: Array<NameSuggestion>;
+};
+
+export type ListNameSuggestionsResponse = ListNameSuggestionsResponses[keyof ListNameSuggestionsResponses];
+
+export type KeepSongNameData = {
+    body?: never;
+    path: {
+        /**
+         * Song Id
+         */
+        song_id: number;
+    };
+    query?: never;
+    url: '/api/names/{song_id}/keep';
+};
+
+export type KeepSongNameErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type KeepSongNameError = KeepSongNameErrors[keyof KeepSongNameErrors];
+
+export type KeepSongNameResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type KeepSongNameResponse = KeepSongNameResponses[keyof KeepSongNameResponses];
 
 export type GetSongAudioData = {
     body?: never;
