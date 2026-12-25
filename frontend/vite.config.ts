@@ -6,7 +6,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [
-    // Muss vor react() stehen, damit die Routen beim Speichern neu erzeugt werden.
+    // Has to come before react().
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
     tailwindcss(),
@@ -15,10 +15,11 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   server: {
-    proxy: { "/api": "http://127.0.0.1:8420" },
+    // changeOrigin stays off: the backend compares Host and Origin to block other websites.
+    proxy: { "/api": { target: "http://127.0.0.1:8420", changeOrigin: false } },
   },
   build: {
-    // Das gebaute Frontend liegt im Python-Paket, damit der PC kein Node braucht.
+    // The built files are part of the Python package, so the user's PC needs no Node.
     outDir: "../src/audio_alfred/web/static",
     emptyOutDir: true,
   },
