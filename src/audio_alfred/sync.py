@@ -37,7 +37,8 @@ class SourceReport:
 
 
 def _store(db: Database, report: SourceReport, tracks: Iterable[Track]) -> None:
-    for track in tracks:
+    # Erst alles abholen, dann speichern: Die Datenbank soll nicht auf das Netzwerk warten.
+    for track in list(tracks):
         report.seen += 1
         result = db.add_track(track)
         report.results[result] += 1
@@ -102,16 +103,21 @@ def run_sync(
     only: set[Source] | None = None,
     dry_run: bool = False,
     session: requests.Session | None = None,
+    should_stop: Callable[[], bool] = lambda: False,
 ) -> list[SourceReport]:
     """Fragt die Quellen nacheinander ab. Fällt eine aus, laufen die anderen weiter.
 
     Bei dry_run wird am Ende alles zurückgerollt – die Datenbank bleibt unverändert.
+    Sonst wird jede Quelle einzeln gespeichert.
     """
     session = session or make_session()
     reports: list[SourceReport] = []
-    db.begin()
+    if dry_run:
+        db.begin()
     try:
         for source in SOURCE_ORDER:
+            if should_stop():
+                break
             if only and source not in only:
                 continue
             report = SourceReport(source)
@@ -119,7 +125,7 @@ def run_sync(
             if not _enabled(cfg, source):
                 report.disabled = "in config.toml ausgeschaltet"
                 continue
-            db.conn.execute("SAVEPOINT source")
+            db.conn.execute("SAVEPOINT source")  # ohne offene Transaktion speichert RELEASE sofort
             try:
                 HANDLERS[source](cfg, db, session, report)
                 db.conn.execute("RELEASE SAVEPOINT source")
@@ -131,11 +137,7 @@ def run_sync(
                 report.results.clear()
                 report.added.clear()
                 report.seen = 0
-    except BaseException:
-        db.rollback()
-        raise
-    if dry_run:
-        db.rollback()
-    else:
-        db.commit()
+    finally:
+        if db.conn.in_transaction:  # Probelauf oder Abbruch mitten in einer Quelle
+            db.rollback()
     return reports

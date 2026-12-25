@@ -5,11 +5,15 @@ description = "Sammelt Lieblingsmusik aus YouTube, Deezer, Shazam und Telegram i
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.168.4",
     "mutagen>=1.47",
+    "python-multipart>=0.0.37",
     "rapidfuzz>=4.0.1",
     "requests>=2.32",
     "telethon>=1.36",
     # "deno" bringt die JavaScript-Laufzeit mit, die yt-dlp für YouTube braucht.
+    "tomlkit>=0.15.3",
+    "uvicorn>=0.58.0",
     "yt-dlp[default,deno]>=2025.11.12",
     "ytmusicapi>=1.12.5",
 ]
@@ -18,7 +22,10 @@ dependencies = [
 alfred = "audio_alfred.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "httpx2>=2.18.2",
+    "pytest>=8",
+]
 
 [build-system]
 requires = ["hatchling"]

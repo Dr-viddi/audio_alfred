@@ -112,6 +112,32 @@ def score(artist: str, title: str, duration: int | None, cand: Candidate) -> tup
     return total, auto
 
 
+def differences(row: TrackRow, cand: Candidate) -> list[str]:
+    """Warum ein Vorschlag unsicher ist, in Worten. Leer heißt: passt wahrscheinlich."""
+    title = row.title or ""
+    out: list[str] = []
+    if row.artist and artist_similarity(row.artist, [n for n in (cand.artist, *cand.other_names) if n]) < 0.8:
+        out.append("Anderer Künstler")
+    diff = cand.duration - row.duration if row.duration and cand.duration else None
+    same_length = diff is not None and abs(diff) <= 3
+    # Klammerzusätze wie „(Live)“ nennt schon die Zeile zur Fassung.
+    base, cand_base = (normalize_title(_ANY_BRACKET.sub("", t)) for t in (title, cand.title))
+    if max(title_similarity(title, cand.title, same_length), _ratio(base, cand_base)) < 0.8:
+        out.append("Anderer Titel")
+    extra, missing = version_words(cand.title) - version_words(title), version_words(title) - version_words(cand.title)
+    if same_length:
+        extra, missing = extra - _SOFT_VERSIONS, missing - _SOFT_VERSIONS
+    if extra:
+        out.append(f"Andere Fassung: {', '.join(sorted(w.capitalize() for w in extra))}")
+    elif missing:
+        out.append(f"Nicht die Fassung „{', '.join(sorted(w.capitalize() for w in missing))}“")
+    if diff is not None and abs(diff) > 10:
+        seconds = abs(diff)
+        length = f"{seconds} Sekunden" if seconds < 90 else f"{round(seconds / 60)} Minuten"
+        out.append(f"{length} {'länger' if diff > 0 else 'kürzer'}")
+    return out
+
+
 def _candidate(hit: dict) -> Candidate | None:
     video_id, title = hit.get("videoId"), hit.get("title")
     if not video_id or not title:
@@ -167,11 +193,14 @@ def match_all(
     search: SearchFn,
     on_result: Callable[[int, int, TrackRow, MatchOutcome | None, Candidate | None], None],
     sleep: Callable[[float], None] = time.sleep,
+    should_stop: Callable[[], bool] = lambda: False,
 ) -> MatchSummary:
     """Alle Songs nacheinander suchen. Der Stand wird nach jedem Song gespeichert."""
     summary = MatchSummary()
     in_a_row = 0
     for i, row in enumerate(rows, 1):
+        if should_stop():
+            break
         try:
             candidates, certain = find_candidates(
                 search, row.artist, row.title or "", row.duration, db.failed_video_ids()

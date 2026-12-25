@@ -113,6 +113,58 @@ def login(cfg: TelegramConfig, session_path: Path) -> str:
     return asyncio.run(run())
 
 
+class PasswordNeeded(Exception):
+    """Das Telegram-Konto ist zusätzlich mit einem Passwort geschützt."""
+
+
+def request_code(cfg: TelegramConfig, session_path: Path, phone: str) -> str | None:
+    """Anmeldung über die Oberfläche, Schritt 1: Telegram schickt einen Code.
+
+    None, wenn wir schon angemeldet sind; dann wird nur der Kanal geprüft.
+    """
+
+    async def run() -> str | None:
+        client = _client(cfg, session_path)
+        await client.connect()
+        try:
+            if await client.is_user_authorized():
+                await _find_chat(client, cfg.channel)
+                return None
+            return (await client.send_code_request(phone)).phone_code_hash
+        finally:
+            await client.disconnect()
+
+    return asyncio.run(run())
+
+
+def finish_login(
+    cfg: TelegramConfig,
+    session_path: Path,
+    phone: str,
+    code_hash: str,
+    code: str | None = None,
+    password: str | None = None,
+) -> None:
+    """Schritt 2: mit dem Code anmelden, danach falls nötig mit dem Passwort."""
+    from telethon.errors import SessionPasswordNeededError
+
+    async def run() -> None:
+        client = _client(cfg, session_path)
+        await client.connect()
+        try:
+            if password:
+                await client.sign_in(password=password)
+            else:
+                await client.sign_in(phone, code, phone_code_hash=code_hash)
+            await _find_chat(client, cfg.channel)
+        except SessionPasswordNeededError as e:
+            raise PasswordNeeded from e
+        finally:
+            await client.disconnect()
+
+    asyncio.run(run())
+
+
 def tracks_from_messages(messages: Iterable[RawMessage], resolver: Resolver) -> list[Track]:
     tracks: list[Track] = []
     for msg in messages:

@@ -1,0 +1,408 @@
+"""FastAPI-Anwendung. Läuft nur lokal (127.0.0.1) und nur, solange das Fenster offen ist."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from collections.abc import Awaitable, Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import urlsplit
+
+import requests
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.routing import APIRoute
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from ..check import run_checks
+from ..config import Config, load_config
+from ..db import Candidate, Database, TrackRow
+from ..downloader import MAX_ATTEMPTS
+from ..links import LinkKind, parse_message
+from ..matcher import SearchFn, differences, find_candidates, ytmusic_search
+from ..models import Source, Status
+from ..net import make_session
+from ..resolvers import Resolver
+from ..sources import shazam, telegram
+from ..tagger import read_cover
+from ..text import split_artist_title
+from . import schemas as s
+from .jobs import SyncJob
+from .settings import update_config
+
+STATIC_DIR = Path(__file__).parent / "static"
+LOCAL_HOSTS = ["127.0.0.1", "localhost"]
+AUDIO_TYPES = {
+    ".opus": "audio/ogg",
+    ".ogg": "audio/ogg",
+    ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+}
+ERROR: dict[int | str, dict] = {400: {"model": s.ErrorMessage}}
+NOT_FOUND: dict[int | str, dict] = {404: {"model": s.ErrorMessage}}
+
+
+@dataclass
+class PendingLogin:
+    phone: str
+    code_hash: str
+
+
+class AppState:
+    """Was sich das Backend zwischen zwei Anfragen merkt."""
+
+    def __init__(self, config_path: Path, search: Callable[[], SearchFn], session: requests.Session):
+        self.config_path = config_path
+        self.search = search
+        self.session = session
+        self.job = SyncJob(self.load, search)
+        self.login: PendingLogin | None = None
+
+    def load(self) -> Config:
+        return load_config(self.config_path)
+
+
+def get_state(request: Request) -> AppState:
+    return request.app.state.alfred
+
+
+def get_config(state: Annotated[AppState, Depends(get_state)]) -> Config:
+    return state.load()
+
+
+def get_db(cfg: Annotated[Config, Depends(get_config)]) -> Iterator[Database]:
+    # check_same_thread: FastAPI kann Abhängigkeit und Route in verschiedenen Threads ausführen.
+    db = Database(cfg.db_path, check_same_thread=False)
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+State = Annotated[AppState, Depends(get_state)]
+Cfg = Annotated[Config, Depends(get_config)]
+Db = Annotated[Database, Depends(get_db)]
+
+api = APIRouter(prefix="/api")
+
+
+# --- Songs -------------------------------------------------------------------
+
+
+@api.get("/songs")
+def list_songs(db: Db) -> list[s.Song]:
+    return [
+        s.Song(
+            id=r.id,
+            artist=r.artist,
+            title=r.title or r.display(),
+            album=r.album,
+            duration=r.duration,
+            source=r.source,
+            downloaded_at=r.downloaded_at,
+        )
+        for r in db.library()
+    ]
+
+
+def _song_file(db: Database, song_id: int) -> Path:
+    row = db.track(song_id)
+    path = Path(row.file_path) if row and row.file_path else None
+    if path is None or not path.is_file():
+        raise HTTPException(404, "Die Datei liegt nicht mehr im Musikordner.")
+    return path
+
+
+@api.get("/songs/{song_id}/audio", response_class=FileResponse, responses=NOT_FOUND)
+def get_song_audio(song_id: int, db: Db) -> FileResponse:
+    path = _song_file(db, song_id)
+    return FileResponse(path, media_type=AUDIO_TYPES.get(path.suffix.lower(), "application/octet-stream"))
+
+
+@api.get("/songs/{song_id}/cover", response_class=Response, responses=NOT_FOUND)
+def get_song_cover(song_id: int, db: Db) -> Response:
+    cover = read_cover(_song_file(db, song_id))
+    if cover is None:
+        raise HTTPException(404, "Kein Cover vorhanden.")
+    data, mime = cover
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@api.post("/music-folder/open", status_code=204, responses=ERROR)
+def open_music_folder(cfg: Cfg) -> None:
+    try:
+        if sys.platform == "win32":
+            os.startfile(cfg.music_dir)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(cfg.music_dir)])
+    except OSError as e:
+        raise HTTPException(400, f"Der Ordner {cfg.music_dir} lässt sich nicht öffnen.") from e
+
+
+# --- Sync --------------------------------------------------------------------
+
+
+def _sync_status(state: AppState, db: Database) -> s.SyncStatus:
+    p = state.job.progress
+    counts: dict[str, int] = {}
+    for (_, status), n in db.counts().items():
+        counts[status] = counts.get(status, 0) + n
+    last = p.last_result
+    return s.SyncStatus(
+        state=p.state,
+        stopping=p.stopping,
+        current=p.current,
+        index=p.index,
+        total=p.total,
+        downloaded=counts.get(Status.DOWNLOADED, 0),
+        waiting=len(db.pending_downloads(MAX_ATTEMPTS)) + len(db.pending_matches()),
+        review=counts.get(Status.REVIEW, 0),
+        last_result=s.SyncResult(
+            downloaded=last.downloaded,
+            stopped=last.stopped,
+            problems=[s.SyncProblem(subject=x.subject, message=x.message) for x in last.problems],
+        )
+        if last
+        else None,
+    )
+
+
+@api.get("/sync")
+def get_sync_status(state: State, db: Db) -> s.SyncStatus:
+    return _sync_status(state, db)
+
+
+@api.post("/sync/start")
+def start_sync(state: State, db: Db) -> s.SyncStatus:
+    state.job.start()
+    return _sync_status(state, db)
+
+
+@api.post("/sync/stop")
+def stop_sync(state: State, db: Db) -> s.SyncStatus:
+    state.job.stop()
+    return _sync_status(state, db)
+
+
+# --- Prüfliste ---------------------------------------------------------------
+
+
+def _candidate(row: TrackRow, c: Candidate) -> s.ReviewCandidate:
+    return s.ReviewCandidate(
+        youtube_id=c.youtube_id,
+        artist=c.artist,
+        title=c.title,
+        album=c.album,
+        duration=c.duration,
+        differences=differences(row, c),
+    )
+
+
+def _review_row(db: Database, song_id: int) -> TrackRow:
+    row = db.track(song_id)
+    if row is None or row.status != Status.REVIEW:
+        raise HTTPException(404, "Dieser Song steht nicht mehr auf der Prüfliste.")
+    return row
+
+
+@api.get("/review")
+def list_review(db: Db) -> list[s.ReviewItem]:
+    return [
+        s.ReviewItem(
+            id=r.id,
+            source=r.source,
+            artist=r.artist,
+            title=r.title,
+            album=r.album,
+            duration=r.duration,
+            cover_url=r.cover_url,
+            original=r.raw if r.source == Source.TELEGRAM else None,
+            note=r.note,
+            candidates=[_candidate(r, c) for c in db.candidates(r.id)],
+        )
+        for r in db.tracks(status=Status.REVIEW)
+    ]
+
+
+@api.post("/review/{song_id}/choose", responses=NOT_FOUND)
+def choose_review_candidate(song_id: int, body: s.ReviewChoice, db: Db) -> s.ReviewChoiceResult:
+    row = _review_row(db, song_id)
+    return s.ReviewChoiceResult(duplicate=db.set_match(row.id, body.youtube_id, 1.0))
+
+
+@api.post("/review/{song_id}/skip", status_code=204, responses=NOT_FOUND)
+def skip_review_item(song_id: int, db: Db) -> None:
+    db.mark_skipped(_review_row(db, song_id).id, "von dir aussortiert")
+
+
+@api.post("/review/{song_id}/search", responses={**ERROR, **NOT_FOUND})
+def search_review_candidates(song_id: int, body: s.ReviewSearch, state: State, db: Db) -> list[s.ReviewCandidate]:
+    """Neue Vorschläge zu einem Suchtext oder zu einem eingefügten YouTube-Link."""
+    row = _review_row(db, song_id)
+    items = parse_message(body.text)
+    if len(items) == 1 and items[0].kind == LinkKind.YOUTUBE:
+        track = Resolver(state.session).resolve(items[0], Source.TELEGRAM, "")
+        found = [Candidate(items[0].value, track.artist, track.title or "YouTube-Video")]
+    else:
+        artist, title = split_artist_title(body.text)
+        try:
+            found, _ = find_candidates(state.search(), artist or row.artist, title, row.duration)
+            if not found:
+                found, _ = find_candidates(state.search(), None, body.text, row.duration)
+        except Exception as e:  # Netzwerk weg oder Antwort von YouTube Music geändert
+            raise HTTPException(400, f"YouTube Music antwortet nicht: {e}") from e
+    return [_candidate(row, c) for c in found]
+
+
+# --- Einstellungen -----------------------------------------------------------
+
+
+def _settings(cfg: Config) -> s.Settings:
+    tg = cfg.telegram
+    logged_in = cfg.telegram_session.with_suffix(".session").exists()
+    return s.Settings(
+        music_dir=str(cfg.music_dir),
+        youtube_enabled=cfg.youtube.enabled,
+        deezer_user_id=cfg.deezer.user_id,
+        telegram=s.TelegramSettings(
+            state="ready" if tg.enabled and tg.configured and logged_in else "needs_login" if tg.configured else "off",
+            api_id=tg.api_id or None,
+            api_hash_set=bool(tg.api_hash),
+            channel=tg.channel,
+        ),
+    )
+
+
+@api.get("/settings")
+def get_settings(cfg: Cfg) -> s.Settings:
+    return _settings(cfg)
+
+
+@api.put("/settings", responses=ERROR)
+def update_settings(body: s.SettingsUpdate, state: State) -> s.Settings:
+    folder = Path(body.music_dir.strip())
+    if not folder.is_absolute():
+        raise HTTPException(400, r"Bitte den ganzen Pfad angeben, zum Beispiel D:\Musik.")
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise HTTPException(400, f"Der Ordner {folder} lässt sich nicht anlegen.") from e
+    update_config(
+        state.config_path,
+        {
+            "general": {"music_dir": str(folder)},
+            "youtube": {"enabled": body.youtube_enabled},
+            "deezer": {"user_id": body.deezer_user_id},
+        },
+    )
+    return _settings(state.load())
+
+
+@api.get("/checks")
+def check_setup(cfg: Cfg, state: State) -> list[s.Check]:
+    states = {True: "ok", False: "problem", None: "off"}
+    return [s.Check(name=r.name, state=states[r.ok], message=r.message) for r in run_checks(cfg, state.session)]
+
+
+@api.post("/shazam", responses=ERROR)
+def import_shazam_history(file: UploadFile, cfg: Cfg) -> s.ShazamImport:
+    """CSV-Export übernehmen. Erfasst werden die Songs beim nächsten Sync."""
+    raw = file.file.read(20_000_000)
+    try:
+        tracks = shazam.parse_csv(shazam.decode(raw))
+    except shazam.ShazamError as e:
+        raise HTTPException(400, f"Das ist kein Shazam-Export: {e}.") from e
+    if not tracks:
+        raise HTTPException(400, "In der Datei stehen keine Songs.")
+    cfg.shazam.import_dir.mkdir(parents=True, exist_ok=True)
+    (cfg.shazam.import_dir / "shazam-import.csv").write_bytes(raw)
+    return s.ShazamImport(songs=len(tracks))
+
+
+@api.post("/telegram/code", responses=ERROR)
+def request_telegram_code(body: s.TelegramCodeRequest, state: State) -> s.TelegramCodeResult:
+    values: dict[str, object] = {"api_id": body.api_id, "channel": body.channel.strip()}
+    if body.api_hash:
+        values["api_hash"] = body.api_hash.strip()
+    update_config(state.config_path, {"telegram": values})
+    cfg = state.load()
+    if not cfg.telegram.configured:
+        raise HTTPException(400, "Der api_hash fehlt.")
+    phone = body.phone.replace(" ", "")
+    try:
+        code_hash = telegram.request_code(cfg.telegram, cfg.telegram_session, phone)
+    except telegram.TelegramError as e:
+        raise HTTPException(400, str(e)) from e
+    except Exception as e:
+        raise HTTPException(400, f"Telegram hat keinen Code geschickt: {e}") from e
+    if code_hash is None:
+        update_config(state.config_path, {"telegram": {"enabled": True}})
+        return s.TelegramCodeResult(state="ready")
+    state.login = PendingLogin(phone, code_hash)
+    return s.TelegramCodeResult(state="code_sent")
+
+
+@api.post("/telegram/login", responses=ERROR)
+def finish_telegram_login(body: s.TelegramLogin, state: State) -> s.TelegramLoginResult:
+    if state.login is None:
+        raise HTTPException(400, "Bitte zuerst einen Code anfordern.")
+    cfg = state.load()
+    code = body.code.strip() if body.code else None
+    try:
+        telegram.finish_login(
+            cfg.telegram, cfg.telegram_session, state.login.phone, state.login.code_hash, code, body.password
+        )
+    except telegram.PasswordNeeded:
+        return s.TelegramLoginResult(state="password_needed")
+    except Exception as e:
+        raise HTTPException(400, f"Anmeldung fehlgeschlagen: {e}") from e
+    state.login = None
+    update_config(state.config_path, {"telegram": {"enabled": True}})
+    return s.TelegramLoginResult(state="ready")
+
+
+# --- Anwendung ---------------------------------------------------------------
+
+
+async def block_foreign_sites(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Andere Webseiten im selben Browser dürfen nichts auslösen (Schutz vor CSRF)."""
+    origin = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != request.headers.get("host"):
+        return JSONResponse({"detail": "Anfrage von fremder Seite abgelehnt."}, status_code=403)
+    return await call_next(request)
+
+
+def operation_id(route: APIRoute) -> str:
+    return route.name  # kurze Funktionsnamen im generierten Client
+
+
+def create_app(
+    config_path: Path,
+    search: Callable[[], SearchFn] = ytmusic_search,
+    session: requests.Session | None = None,
+    static_dir: Path = STATIC_DIR,
+) -> FastAPI:
+    app = FastAPI(title="Alfred", version="1", generate_unique_id_function=operation_id)
+    app.state.alfred = AppState(config_path, search, session or make_session())
+    app.middleware("http")(block_foreign_sites)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)
+    app.include_router(api)
+
+    if (static_dir / "index.html").exists():
+        app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+
+        @app.get("/{path:path}", include_in_schema=False)
+        def frontend(path: str) -> FileResponse:
+            if path.startswith("api/"):
+                raise HTTPException(404, "Diese Adresse gibt es nicht.")
+            # Alle Seiten der Oberfläche laufen über index.html, das Routing macht der Browser.
+            return FileResponse(static_dir / "index.html", headers={"Cache-Control": "no-cache"})
+
+    return app

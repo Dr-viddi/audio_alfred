@@ -31,8 +31,7 @@ class ShazamError(Exception):
     pass
 
 
-def _read_text(path: Path) -> str:
-    raw = path.read_bytes()
+def decode(raw: bytes) -> str:
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16")
     try:
@@ -123,7 +122,7 @@ def import_dir(directory: Path) -> tuple[list[Track], list[str]]:
     errors: list[str] = []
     for path in sorted(directory.glob("*.csv")):
         try:
-            tracks.extend(parse_csv(_read_text(path), path.name))
+            tracks.extend(parse_csv(decode(path.read_bytes()), path.name))
         except (ShazamError, csv.Error) as e:
             errors.append(f"{path.name}: {e}")
     return tracks, errors

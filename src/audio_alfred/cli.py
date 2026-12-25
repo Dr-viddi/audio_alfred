@@ -1,4 +1,4 @@
-"""Befehle: alfred sync | review | check | status | list | export | telegram-login"""
+"""Befehle: alfred gui | sync | review | check | status | list | export | telegram-login"""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from . import __version__
 from .config import DEFAULT_CONFIG_NAME, Config, ConfigError, load_config
 from .db import AddResult, Candidate, Database, TrackRow
 from .downloader import MAX_ATTEMPTS, Downloader, Event, Outcome, SetupError
+from .lock import sync_lock
 from .matcher import MatchOutcome, match_all, ytmusic_search
 from .models import SOURCE_LABELS, STATUS_LABELS, Source, Status
 from .net import make_session
@@ -46,6 +47,13 @@ def _status_label(status: str) -> str:
 
 
 def cmd_sync(cfg: Config, args: argparse.Namespace) -> int:
+    if not args.dry_run:
+        with sync_lock(cfg.data_dir):
+            return _sync(cfg, args)
+    return _sync(cfg, args)
+
+
+def _sync(cfg: Config, args: argparse.Namespace) -> int:
     only = {Source(s) for s in args.only} if args.only else None
     db = Database(cfg.db_path)
     try:
@@ -220,6 +228,12 @@ def cmd_review(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_gui(args: argparse.Namespace) -> int:
+    from .web.server import run
+
+    return run(Path(args.config), args.port, not args.no_browser)
+
+
 def cmd_check(cfg: Config, args: argparse.Namespace) -> int:
     from .check import run_checks
 
@@ -342,6 +356,11 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = p.add_subparsers(dest="command", required=True)
 
+    g = sub.add_parser("gui", parents=[common], help="grafische Oberfläche im Browser öffnen")
+    g.add_argument("--port", type=_positive_int, default=8420)
+    g.add_argument("--no-browser", action="store_true", help="nur starten, Browser nicht öffnen")
+    g.set_defaults(func=None)
+
     s = sub.add_parser("sync", parents=[common], help="neue Songs aus allen Quellen erfassen und laden")
     s.add_argument("--dry-run", action="store_true", help="nur anzeigen, nichts speichern")
     s.add_argument(
@@ -385,6 +404,8 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("audio_alfred").setLevel(logging.DEBUG if args.verbose else logging.WARNING)
     logging.getLogger("telethon").setLevel(logging.ERROR)
     try:
+        if args.command == "gui":  # legt config.toml beim ersten Start selbst an
+            return cmd_gui(args)
         cfg = load_config(Path(args.config))
         return args.func(cfg, args)
     except ConfigError as e:

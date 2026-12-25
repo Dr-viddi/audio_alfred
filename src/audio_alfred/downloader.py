@@ -289,7 +289,12 @@ class Downloader:
         # Erst ohne Konto laden: YouTube kann Konten sperren, die viel herunterladen.
         self.use_login = False
 
-    def run(self, rows: Iterable[TrackRow], on_event: Callable[[Event], None]) -> Summary:
+    def run(
+        self,
+        rows: Iterable[TrackRow],
+        on_event: Callable[[Event], None],
+        should_stop: Callable[[], bool] = lambda: False,
+    ) -> Summary:
         rows = list(rows)
         summary = Summary()
         if not rows:
@@ -299,12 +304,20 @@ class Downloader:
 
         with tempfile.TemporaryDirectory(prefix="audio_alfred_", ignore_cleanup_errors=True) as tmp:
             self.tmp = tmp
-            self._run_all(rows, on_event, summary)
+            self._run_all(rows, on_event, summary, should_stop)
         return summary
 
-    def _run_all(self, rows: list[TrackRow], on_event: Callable[[Event], None], summary: Summary) -> None:
+    def _run_all(
+        self,
+        rows: list[TrackRow],
+        on_event: Callable[[Event], None],
+        summary: Summary,
+        should_stop: Callable[[], bool],
+    ) -> None:
         failures_in_a_row = 0
         for i, row in enumerate(rows, 1):
+            if should_stop():
+                break
             event = Event(i, len(rows), row)
             on_event(event)
             try:
@@ -342,13 +355,15 @@ class Downloader:
         square = False
         duplicate_of: int | None = None
         existing: Path | None = None
+        duration: int | None = None
 
         def accept(info: dict) -> str | None:
             """Mit den genauen Songinfos noch einmal prüfen, ob wir den Song schon haben."""
-            nonlocal song, square, duplicate_of, existing
+            nonlocal song, square, duplicate_of, existing, duration
             if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
                 raise FetchError("Livestream, noch nicht als Aufnahme verfügbar")
             square = is_art_track(info)
+            duration = int(info["duration"]) if info.get("duration") else None
             if row.has_own_metadata:
                 year = song_info(info)[0].year if square else None
                 song, certain = SongInfo(row.artist, row.title, row.album, year), True
@@ -370,7 +385,7 @@ class Downloader:
             return Outcome.DUPLICATE, None
         if existing is not None:
             self.db.mark_downloaded(
-                row.id, existing, song.artist, song.title, song.album, note="Datei war schon da"
+                row.id, existing, song.artist, song.title, song.album, "Datei war schon da", duration
             )
             return Outcome.EXISTS, existing
         if audio is None:
@@ -381,7 +396,7 @@ class Downloader:
         write_tags(audio, song, url, cover)
         target = self._target(row, song, audio.suffix)
         move_into(audio, target)
-        self.db.mark_downloaded(row.id, target, song.artist, song.title, song.album)
+        self.db.mark_downloaded(row.id, target, song.artist, song.title, song.album, duration=duration)
         return Outcome.DOWNLOADED, target
 
     def _album_cover(self, row: TrackRow) -> bytes | None:

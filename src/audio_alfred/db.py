@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS tracks (
     file_path    TEXT,
     note         TEXT,
     attempts     INTEGER NOT NULL DEFAULT 0,
+    downloaded_at TEXT,
     UNIQUE (source, source_id)
 );
 CREATE INDEX IF NOT EXISTS idx_tracks_youtube ON tracks(youtube_id);
@@ -104,6 +105,7 @@ class TrackRow:
     duration: int | None
     cover_url: str | None
     match_score: float | None
+    downloaded_at: str | None
 
     @property
     def has_own_metadata(self) -> bool:
@@ -118,19 +120,38 @@ class TrackRow:
 
 _ROW_COLUMNS = (
     "id, source, source_id, artist, title, album, youtube_id, status, added_at, "
-    "first_seen, raw, note, duplicate_of, file_path, attempts, duration, cover_url, match_score"
+    "first_seen, raw, note, duplicate_of, file_path, attempts, duration, cover_url, match_score, downloaded_at"
 )
 
 
 class Database:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, check_same_thread: bool = True):
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         # isolation_level=None: Transaktionen steuern wir selbst (begin/commit/rollback).
-        self.conn = sqlite3.connect(str(path), isolation_level=None)
+        # timeout: Oberfläche und Sync greifen gleichzeitig zu, kurz warten statt abbrechen.
+        self.conn = sqlite3.connect(str(path), isolation_level=None, timeout=30, check_same_thread=check_same_thread)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        """Datenbanken aus älteren Versionen ergänzen."""
+        columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(tracks)")}
+        if "downloaded_at" in columns:
+            return
+        self.conn.execute("ALTER TABLE tracks ADD COLUMN downloaded_at TEXT")
+        # Für schon geladene Songs gilt das Datum der Datei.
+        for row in self.conn.execute("SELECT id, file_path FROM tracks WHERE file_path IS NOT NULL").fetchall():
+            try:
+                changed = datetime.fromtimestamp(Path(row["file_path"]).stat().st_mtime, UTC)
+            except OSError:
+                continue
+            self.conn.execute(
+                "UPDATE tracks SET downloaded_at = ? WHERE id = ?",
+                (changed.isoformat(timespec="seconds"), row["id"]),
+            )
 
     def close(self) -> None:
         self.conn.close()
@@ -235,6 +256,18 @@ class Database:
             sql += " LIMIT ?"
             args.append(limit)
         return [TrackRow(**dict(r)) for r in self.conn.execute(sql, args)]
+
+    def track(self, track_id: int) -> TrackRow | None:
+        row = self.conn.execute(f"SELECT {_ROW_COLUMNS} FROM tracks WHERE id = ?", (track_id,)).fetchone()
+        return TrackRow(**dict(row)) if row else None
+
+    def library(self) -> list[TrackRow]:
+        """Alle geladenen Songs, neueste zuerst."""
+        rows = self.conn.execute(
+            f"SELECT {_ROW_COLUMNS} FROM tracks WHERE status = ? ORDER BY downloaded_at DESC, id DESC",
+            (Status.DOWNLOADED,),
+        )
+        return [TrackRow(**dict(r)) for r in rows]
 
     def counts(self) -> dict[tuple[str, str], int]:
         rows = self.conn.execute(
@@ -352,12 +385,14 @@ class Database:
         title: str | None = None,
         album: str | None = None,
         note: str | None = None,
+        duration: int | None = None,
     ) -> None:
         """Als geladen markieren. Angegebene Songinfos ersetzen die bisher geratenen."""
         self.conn.execute(
             """UPDATE tracks SET status = ?, file_path = ?, note = ?,
                    artist = COALESCE(?, artist), title = COALESCE(?, title),
-                   album = COALESCE(?, album), dedup_key = COALESCE(?, dedup_key)
+                   album = COALESCE(?, album), dedup_key = COALESCE(?, dedup_key),
+                   duration = COALESCE(duration, ?), downloaded_at = ?
                WHERE id = ?""",
             (
                 Status.DOWNLOADED,
@@ -367,6 +402,8 @@ class Database:
                 title,
                 album,
                 dedup_key(artist, title),
+                duration,
+                datetime.now(UTC).isoformat(timespec="seconds"),
                 track_id,
             ),
         )

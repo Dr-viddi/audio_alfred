@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import mutagen
-from mutagen.flac import Picture
+from mutagen.flac import FLAC, Picture
 from mutagen.id3 import APIC, COMM, ID3, TALB, TDRC, TIT2, TPE1
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4Cover
@@ -84,6 +84,36 @@ def _write_mp3(audio: MP3, song: SongInfo, video_url: str, cover: bytes | None) 
     audio.tags.add(COMM(encoding=3, lang="deu", desc="", text=video_url))
     if cover:
         audio.tags.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=cover))
+
+
+def read_cover(path: Path) -> tuple[bytes, str] | None:
+    """Eingebettetes Cover und sein Bildtyp."""
+    try:
+        audio = mutagen.File(path)
+    except (mutagen.MutagenError, OSError):
+        return None
+    if audio is None:
+        return None
+    if isinstance(audio, FLAC):
+        return (audio.pictures[0].data, audio.pictures[0].mime) if audio.pictures else None
+    if audio.tags is None:
+        return None
+    if isinstance(audio, MP4):
+        covers = audio.tags.get("covr") or []
+        if not covers:
+            return None
+        png = covers[0].imageformat == MP4Cover.FORMAT_PNG
+        return bytes(covers[0]), "image/png" if png else "image/jpeg"
+    if isinstance(audio.tags, ID3):
+        pictures = audio.tags.getall("APIC")
+        return (pictures[0].data, pictures[0].mime) if pictures else None
+    for block in audio.tags.get("metadata_block_picture", []):
+        try:
+            picture = Picture(base64.b64decode(block))
+        except (ValueError, mutagen.MutagenError):
+            continue
+        return picture.data, picture.mime
+    return None
 
 
 def read_video_id(path: Path) -> str | None:
