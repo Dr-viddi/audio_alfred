@@ -33,6 +33,14 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 - [ ] Tests automatisch auf GitHub laufen lassen (CI)
 - [ ] Musikgeschmack-Klassifikator einbauen: liegt fertig im Branch `claude/peaceful-wright-yOqHm`
       und könnte aus den geladenen Songs lernen
+- [ ] Musiksammlung analysieren und als Karte darstellen
+  - Songs Genres zuordnen, entweder aus Songinfos (z. B. Deezer) oder aus dem Klang
+  - Ähnliche Songs finden, z. B. über MFCC-Koeffizienten. Zum Vergleich fertige Modelle wie PANNs
+    oder MERT, weil MFCCs vor allem die Klangfarbe erfassen und weniger Stimmung oder Melodie
+  - Die Sammlung grafisch zeigen: Jeder Song ist ein Punkt, ähnliche liegen nah beieinander
+    (UMAP oder t-SNE), Farbe nach Genre, Anklicken spielt den Song. Dazu „ähnliche Songs“ im Player
+  - Der Branch des Klassifikators (siehe oben) berechnet MFCC, Chroma, Tempo, PANNs und MERT schon.
+    Beide Ideen am besten zusammen angehen
 - [ ] Telegram-Bot mit sofortiger Rückmeldung (bräuchte einen Rechner, der immer an ist)
 
 ## Lernen
