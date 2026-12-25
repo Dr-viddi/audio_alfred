@@ -23,7 +23,15 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 - [ ] Links zu ganzen YouTube-Playlists und Deezer-Alben unterstützen
 - [ ] MP3-Kopien fürs Auto oder ältere Geräte (Originale bleiben)
 - [ ] Einheitliche Lautstärke (ReplayGain)
-- [ ] Bei Musikvideos wahlweise die Studiofassung laden
+- [ ] Beste Quelle je Song finden: Was ist besser, YouTube oder YouTube Music?
+  - Abgleichen, welcher Song wo vorhanden ist, und bei Musikvideos wahlweise die Studiofassung laden
+  - Eventuell zuerst bei Deezer suchen (saubere Songinfos: Künstler, Titel, Album, Länge), dann damit
+    bei YouTube Music. Das Audio kommt weiterhin nur von YouTube
+  - Live-Versionen und Cover dürfen dabei nicht durch das Original ersetzt werden
+- [ ] Lieder bereinigen: Intros, Kommentare und Geräusche entfernen, die nicht zum Lied gehören
+  - Möglicher Weg: SponsorBlock. Dort markieren Nutzer Stellen ohne Musik, und yt-dlp kann sie
+    herausschneiden. Vorher prüfen, für wie viele unserer Songs es Markierungen gibt
+  - Sonst die Studiofassung laden (siehe oben)
 - [ ] Tests automatisch auf GitHub laufen lassen (CI)
 - [ ] Musikgeschmack-Klassifikator einbauen: liegt fertig im Branch `claude/peaceful-wright-yOqHm`
       und könnte aus den geladenen Songs lernen
