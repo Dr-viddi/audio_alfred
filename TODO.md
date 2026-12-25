@@ -26,6 +26,12 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
   - Eventuell zuerst bei Deezer suchen (saubere Songinfos: Künstler, Titel, Album, Länge), dann damit
     bei YouTube Music. Das Audio kommt weiterhin nur von YouTube
   - Live-Versionen und Cover dürfen dabei nicht durch das Original ersetzt werden
+- [ ] Weitere legale Quellen anbinden, vor allem für Songs, die es bei YouTube nicht (mehr) gibt
+  - Gekaufte Musik übernehmen (Bandcamp, Qobuz, 7digital, eigene CDs), auch in FLAC: Ordner angeben,
+    Alfred sortiert ein und erkennt, was schon da ist
+  - Kostenlose Downloads, die Künstler selbst freigeben (Bandcamp, SoundCloud, Jamendo)
+  - Internet Archive: viele freigegebene Konzertmitschnitte, passt zu den vielen Live-Versionen
+  - Auf der Prüfliste Kauf-Links zeigen, wenn nichts Passendes gefunden wird
 - [ ] Lieder bereinigen: Intros, Kommentare und Geräusche entfernen, die nicht zum Lied gehören
   - Möglicher Weg: SponsorBlock. Dort markieren Nutzer Stellen ohne Musik, und yt-dlp kann sie
     herausschneiden. Vorher prüfen, für wie viele unserer Songs es Markierungen gibt
