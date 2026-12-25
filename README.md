@@ -2,7 +2,8 @@
 
 Sammelt deine Lieblingsmusik aus **YouTube „Später ansehen“**, **Deezer-Favoriten**,
 **Shazam** und einem **Telegram-Posteingang** in einem lokalen Ordner. Du startest es
-per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in [PLAN.md](PLAN.md).
+per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in
+[PLAN.md](PLAN.md), offene Aufgaben in [TODO.md](TODO.md).
 
 > **Stand: Phase 3.** Alle Quellen werden erfasst und geladen. Von Deezer und Shazam kommen
 > nur die Songinfos, das Audio kommt immer von YouTube.

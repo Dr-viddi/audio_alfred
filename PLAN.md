@@ -163,21 +163,14 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
 2. ✅ **Download** (auf Windows getestet): yt-dlp mit bester Audiospur
    ohne Umwandlung, Tags, Cover, Dateinamen, nur Neues. Für alles mit YouTube-ID (Später
    ansehen, YouTube-Links aus Telegram). Dazu `alfred check` und `update.bat`.
-3. ✅ **Abgleich** (Code fertig, Test auf Windows steht aus): Deezer, Shazam und Telegram-Text
+3. ✅ **Abgleich** (Suche auf Windows getestet, Deezer und Shazam noch offen): Deezer, Shazam und Telegram-Text
    bei YouTube Music suchen, Bewertung nach Künstler, Titel, Länge und Fassung, Prüfliste mit
    `alfred review`. Der ISRC wird nicht gebraucht.
-4. ✅ **Oberfläche** (Code fertig, Test auf Windows steht aus): `Alfred.bat` startet ein lokales
+4. ✅ **Oberfläche** (auf Windows getestet): `Alfred.bat` startet ein lokales
    FastAPI-Backend und öffnet die Seite im Browser. Frontend mit React und TypeScript nach
    `frontend/CLAUDE.md`, bewusst größer als nötig, weil es auch zum Lernen dient. Bereiche: Songs
    mit Player, Prüfliste, Einstellungen.
    Nach dem ersten großen Lauf (729 von 738 Songs) dazugekommen: automatischer Ersatz für nicht
    mehr verfügbare Videos und eine Liste der fehlgeschlagenen Songs.
-   **Feinschliff** nach den ersten echten Läufen.
-5. **Später, optional:** Telegram-Bot mit sofortiger Rückmeldung (braucht einen Rechner,
-   der immer an ist), einheitliche Lautstärke (ReplayGain), bei Musikvideos die
-   Studio-Audiospur laden.
 
-## Offene Punkte
-- ✅ Die öffentliche Deezer-API liefert die Favoriten ohne Login.
-- Gibt es unter Android einen Shazam-CSV-Export?
-- Genauer Wortlaut des Shazam-Teilen-Texts unter Android (für die Erkennung).
+Offene Aufgaben und Ideen stehen in [TODO.md](TODO.md).

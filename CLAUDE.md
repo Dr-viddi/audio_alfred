@@ -4,7 +4,9 @@ Local tool that collects the user's liked songs from YouTube, Deezer, Telegram a
 them as audio files. Python package in `src/audio_alfred/`, web interface in `frontend/`.
 
 - **Frontend work:** follow `frontend/CLAUDE.md`. It is binding for everything in `frontend/`.
-- **Plan and decisions:** `PLAN.md`. **User guide:** `README.md`. Both in German; keep them current.
+- **Open tasks:** `TODO.md`. Look there first when asked what is next. Tick off finished work in the
+  same commit and add tasks that come up along the way.
+- **Plan and decisions:** `PLAN.md`. **User guide:** `README.md`. All three in German; keep them current.
 - The user writes German and runs the tool on Windows (project on the Desktop, music in `D:\Musik`).
   Commands in replies must work in PowerShell or cmd.
 
