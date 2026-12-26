@@ -106,6 +106,8 @@ def _song(r: TrackRow) -> s.Song:
         duration=r.duration,
         source=r.source,
         downloaded_at=r.downloaded_at,
+        video_url=f"https://www.youtube.com/watch?v={r.youtube_id}" if r.youtube_id else None,
+        file_name=Path(r.file_path).name if r.file_path else None,
     )
 
 
@@ -194,6 +196,7 @@ def _sync_status(state: AppState, db: Database) -> s.SyncStatus:
         state=p.state,
         stopping=p.stopping,
         current=p.current,
+        current_source=p.source,
         index=p.index,
         total=p.total,
         downloaded=counts.get(Status.DOWNLOADED, 0),

@@ -19,10 +19,10 @@ import { SyncPanel } from "@/features/sync/sync-panel";
 import { SOURCE_LABELS, SOURCE_NAMES } from "@/lib/sources";
 import { EditSongDialog } from "./edit-song-dialog";
 import { filterSongs } from "./filter-songs";
-import { SongRow } from "./song-row";
+import { SongListHeader, SongRow } from "./song-row";
 
 const SOURCE_ITEM =
-  "text-muted-foreground data-[state=on]:text-foreground max-md:flex-1 max-md:px-1.5";
+  "text-muted-foreground data-[state=on]:text-foreground max-md:flex-auto max-md:px-1 max-md:text-xs";
 
 interface Filter {
   query: string;
@@ -57,7 +57,7 @@ export function SongsPage({ query, source, onFilterChange }: SongsPageProps) {
         <ToggleGroup
           type="single"
           variant="outline"
-          aria-label="Quelle"
+          aria-label="Deine Listen"
           className="bg-card max-md:w-full"
           value={source ?? "all"}
           onValueChange={(value) => {
@@ -140,6 +140,7 @@ function SongList({ query, source }: Filter) {
   }
   return (
     <>
+      <SongListHeader />
       <ul aria-label="Songs">
         {visible.map((song) => (
           <SongRow

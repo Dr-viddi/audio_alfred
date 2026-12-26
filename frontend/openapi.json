@@ -1282,6 +1282,28 @@
               }
             ],
             "title": "Downloaded At"
+          },
+          "video_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Url"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
           }
         },
         "type": "object",
@@ -1292,7 +1314,9 @@
           "album",
           "duration",
           "source",
-          "downloaded_at"
+          "downloaded_at",
+          "video_url",
+          "file_name"
         ],
         "title": "Song"
       },
@@ -1391,6 +1415,23 @@
             ],
             "title": "Current"
           },
+          "current_source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "youtube",
+                  "deezer",
+                  "telegram",
+                  "shazam"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Source"
+          },
           "index": {
             "type": "integer",
             "title": "Index"
@@ -1435,6 +1476,7 @@
           "state",
           "stopping",
           "current",
+          "current_source",
           "index",
           "total",
           "downloaded",

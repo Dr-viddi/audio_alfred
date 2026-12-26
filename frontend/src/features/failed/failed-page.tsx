@@ -18,7 +18,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SOURCE_LABELS } from "@/lib/sources";
+import { SOURCE_ORIGINS } from "@/lib/sources";
 
 const NEXT_STEPS: Record<FailedSong["next_step"], string> = {
   retry: "Alfred versucht es beim nächsten Mal noch einmal.",
@@ -82,7 +82,7 @@ function FailedRow({ song }: { song: FailedSong }) {
       <div className="min-w-0 flex-1 basis-80">
         <p className="break-words">{song.title}</p>
         <p className="text-sm text-muted-foreground">
-          {[song.artist, SOURCE_LABELS[song.source]].filter(Boolean).join(", ")}
+          {[song.artist, SOURCE_ORIGINS[song.source]].filter(Boolean).join(" · ")}
         </p>
         <p className="mt-1 text-sm break-words">
           <span className="text-destructive">{song.reason}</span>{" "}

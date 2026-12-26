@@ -7,9 +7,16 @@ test("corrects a song in the list", async ({ page, api }) => {
     return route.fulfill({ json: api.songs[0] });
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Erster Song: Künstler und Titel ändern" }).click();
-  const dialog = page.getByRole("dialog", { name: "Künstler und Titel ändern" });
+  await page.getByRole("button", { name: "Erster Song: Details und Namen ändern" }).click();
+  const dialog = page.getByRole("dialog", { name: "Details zum Song" });
   await expect(dialog.getByLabel("Künstler", { exact: true })).toHaveValue("Testband");
+
+  await expect(dialog).toContainText("Aus „Später ansehen“, geladen heute");
+  await expect(dialog.getByRole("link", { name: "YouTube, Video ansehen" })).toHaveAttribute(
+    "href",
+    "https://www.youtube.com/watch?v=00000000001",
+  );
+  await expect(dialog).toContainText("Testband - Erster Song.opus");
 
   await dialog.getByRole("button", { name: "Künstler und Titel tauschen" }).click();
   await expect(dialog.getByLabel("Künstler", { exact: true })).toHaveValue("Erster Song");
@@ -63,7 +70,7 @@ test.describe("with failing requests", () => {
       route.fulfill({ status: 400, json: { detail: "Die Datei wird gerade benutzt." } }),
     );
     await page.goto("/");
-    await page.getByRole("button", { name: "Erster Song: Künstler und Titel ändern" }).click();
+    await page.getByRole("button", { name: "Erster Song: Details und Namen ändern" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Titel", { exact: true }).fill("Anders");
     await dialog.getByRole("button", { name: "Speichern" }).click();

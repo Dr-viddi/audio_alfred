@@ -17,6 +17,8 @@ const song = (id: number, artist: string, title: string, source: Song["source"])
   album: null,
   duration: 180 + id,
   downloaded_at: new Date().toISOString(),
+  video_url: `https://www.youtube.com/watch?v=${String(id).padStart(11, "0")}`,
+  file_name: `${artist} - ${title}.opus`,
 });
 
 export const songs: Song[] = [
@@ -29,6 +31,7 @@ export const idle: SyncStatus = {
   state: "idle",
   stopping: false,
   current: null,
+  current_source: null,
   index: 0,
   total: 0,
   downloaded: songs.length,

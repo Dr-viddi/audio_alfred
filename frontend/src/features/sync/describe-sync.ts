@@ -1,9 +1,19 @@
 import type { SyncStatus } from "@/api/generated";
 import { formatNumber, formatSongs } from "@/lib/format";
+import { SOURCE_ORIGINS } from "@/lib/sources";
 
-/** Headline and detail line for the sync panel. */
-export function describeSync(status: SyncStatus): { title: string; detail: string } {
+interface SyncDescription {
+  title: string;
+  detail: string;
+  /** Where the current song and its music come from. */
+  origin?: string;
+}
+
+/** What the sync panel says. */
+export function describeSync(status: SyncStatus): SyncDescription {
   const position = `${formatNumber(status.index)} von ${formatNumber(status.total)}`;
+  const source = status.current_source;
+  const list = source && SOURCE_ORIGINS[source];
   const detail = status.stopping
     ? "Hält an, sobald der aktuelle Song fertig ist."
     : (status.current ?? "");
@@ -15,11 +25,26 @@ export function describeSync(status: SyncStatus): { title: string; detail: strin
         detail: status.stopping ? detail : "Deine Listen werden abgefragt.",
       };
     case "checking":
-      return { title: `Prüfe Künstler und Titel: ${position}`, detail };
+      return {
+        title: `Prüfe Künstler und Titel: ${position}`,
+        detail,
+        origin: list ? `${list}, nachgeschlagen im Deezer-Katalog.` : undefined,
+      };
     case "matching":
-      return { title: `Suche Song ${position} bei YouTube Music`, detail };
+      return {
+        title: `Suche Song ${position} bei YouTube Music`,
+        detail,
+        origin:
+          source === "youtube"
+            ? `${list}. Dein Video gibt es nicht mehr, Alfred sucht Ersatz.`
+            : `${list}. Von dort kommt nur der Name, die Musik lädt Alfred von YouTube.`,
+      };
     case "downloading":
-      return { title: `Song ${position} wird geladen`, detail };
+      return {
+        title: `Song ${position} wird geladen`,
+        detail,
+        origin: list ? `${list}, die Musik kommt von YouTube.` : undefined,
+      };
     case "idle":
       return {
         title: `${formatSongs(status.downloaded)} geladen`,

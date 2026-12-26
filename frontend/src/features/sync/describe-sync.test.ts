@@ -6,6 +6,7 @@ const idle: SyncStatus = {
   state: "idle",
   stopping: false,
   current: null,
+  current_source: null,
   index: 0,
   total: 0,
   downloaded: 103,
@@ -29,10 +30,22 @@ it("shows position and current song while downloading", () => {
     index: 3,
     total: 1200,
     current: "LEA - Leiser",
+    current_source: "deezer",
   };
   expect(describeSync(running)).toEqual({
     title: "Song 3 von 1.200 wird geladen",
     detail: "LEA - Leiser",
+    origin: "Aus deinen Deezer-Favoriten, die Musik kommt von YouTube.",
   });
   expect(describeSync({ ...running, stopping: true }).detail).toContain("Hält an");
+});
+
+it("explains why a song is searched", () => {
+  const searching: SyncStatus = { ...idle, state: "matching", index: 1, total: 2, current: "x" };
+  expect(describeSync({ ...searching, current_source: "deezer" }).origin).toContain(
+    "nur der Name, die Musik lädt Alfred von YouTube",
+  );
+  expect(describeSync({ ...searching, current_source: "youtube" }).origin).toContain(
+    "sucht Ersatz",
+  );
 });

@@ -3,7 +3,14 @@ import { expect, test } from "./fixtures/test.ts";
 
 test("runs, shows progress, stops and reports problems", async ({ page, api }) => {
   api.on("POST /api/sync/start", (route) => {
-    api.sync = { ...idle, state: "downloading", index: 26, total: 100, current: "Band - Neu" };
+    api.sync = {
+      ...idle,
+      state: "downloading",
+      index: 26,
+      total: 100,
+      current: "Band - Neu",
+      current_source: "deezer",
+    };
     return route.fulfill({ json: api.sync });
   });
   api.on("POST /api/sync/stop", (route) => {
@@ -16,6 +23,9 @@ test("runs, shows progress, stops and reports problems", async ({ page, api }) =
   await page.getByRole("button", { name: "Neue Songs holen" }).click();
   await expect(page.getByText("Song 26 von 100 wird geladen")).toBeVisible();
   await expect(page.getByText("Band - Neu")).toBeVisible();
+  await expect(
+    page.getByText("Aus deinen Deezer-Favoriten, die Musik kommt von YouTube."),
+  ).toBeVisible();
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "25");
 
   await page.getByRole("button", { name: "Anhalten" }).click();

@@ -56,6 +56,10 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in
 `Alfred.bat` öffnet Alfred im Browser. Dort holst du neue Songs, hörst sie an, gehst die
 Prüfliste durch und änderst die Einstellungen, auch Deezer und Telegram.
 
+- **Woher kommt ein Song?** Die Spalte „Deine Liste“ zeigt, wo du ihn gemerkt hast (Später
+  ansehen, Deezer, Telegram, Shazam). Die Musik selbst kommt immer von YouTube. Der Stift zeigt die
+  Details mit Link zum Video und Dateiname.
+
 - Alfred läuft nur, solange das schwarze Fenster offen ist, und ist nur von deinem PC aus
   erreichbar. Schließt du nur den Browser-Tab, lädt Alfred weiter.
 - Lieber ohne Oberfläche? `sync.bat` holt neue Songs direkt. Beides gleichzeitig geht nicht,

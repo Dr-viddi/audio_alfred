@@ -41,6 +41,7 @@ class Progress:
     state: State = "idle"
     stopping: bool = False
     current: str | None = None
+    source: str | None = None  # auf welcher Liste der aktuelle Song steht
     index: int = 0
     total: int = 0
     last_result: Result | None = None
@@ -59,26 +60,29 @@ class JobListener:
         self._rows: list[TrackRow] = []
         self.downloaded = 0
 
+    def _show(self, state: State, i: int, total: int, row: TrackRow) -> None:
+        self._update(state=state, current=row.display(), source=row.source, index=i, total=total)
+
     def matching(self, rows: list[TrackRow], replacements: int) -> None:
         self._rows = rows
-        self._update(state="matching", current=rows[0].display(), index=1, total=len(rows))
+        self._show("matching", 1, len(rows), rows[0])
 
     def matched(
         self, i: int, total: int, row: TrackRow, outcome: MatchOutcome | None, best: Candidate | None
     ) -> None:
         if i < total:
-            self._update(index=i + 1, current=self._rows[i].display())
+            self._show("matching", i + 1, total, self._rows[i])
 
     def match_done(self, summary: MatchSummary) -> None:
         if summary.errors:
             self._problems.append(Problem("YouTube Music", summary.last_error or "keine Antwort"))
 
     def downloading(self, rows: list[TrackRow]) -> None:
-        self._update(state="downloading", current=rows[0].display(), index=1, total=len(rows))
+        self._show("downloading", 1, len(rows), rows[0])
 
     def download_event(self, event: Event) -> None:
         if event.outcome is None:
-            self._update(index=event.index, current=event.row.display())
+            self._show("downloading", event.index, event.total, event.row)
         elif event.outcome == Outcome.DOWNLOADED:
             self.downloaded += 1
 
@@ -87,7 +91,7 @@ class JobListener:
             self._problems.append(Problem("Vorzeitig beendet", summary.aborted))
 
     def checking_name(self, i: int, total: int, row: TrackRow) -> None:
-        self._update(state="checking", current=row.display(), index=i, total=total)
+        self._show("checking", i, total, row)
 
     def names_done(self, summary: NamesSummary) -> None:
         if summary.error:

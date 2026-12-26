@@ -24,7 +24,7 @@ export const SongRow = memo(function SongRow({ song, isCurrent, onSelect, onEdit
         type="button"
         aria-current={isCurrent || undefined}
         onClick={() => onSelect(song)}
-        className="grid min-w-0 flex-1 cursor-pointer grid-cols-[auto_minmax(0,1fr)_3rem] items-center gap-3 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[auto_minmax(0,1fr)_7rem_7rem_3.5rem] md:gap-4"
+        className="grid min-w-0 flex-1 cursor-pointer grid-cols-[auto_minmax(0,1fr)_3rem] items-center gap-3 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[auto_minmax(0,1fr)_8rem_7rem_3.5rem] md:gap-4"
       >
         <Cover src={songCoverUrl(song.id)} name={song.artist ?? song.title} />
         <span className="min-w-0">
@@ -47,7 +47,7 @@ export const SongRow = memo(function SongRow({ song, isCurrent, onSelect, onEdit
         variant="ghost"
         size="icon"
         className="mr-1 text-muted-foreground"
-        aria-label={`${song.title}: Künstler und Titel ändern`}
+        aria-label={`${song.title}: Details und Namen ändern`}
         onClick={() => onEdit(song)}
       >
         <Pencil />
@@ -55,3 +55,20 @@ export const SongRow = memo(function SongRow({ song, isCurrent, onSelect, onEdit
     </li>
   );
 });
+
+/** Column names for larger screens. Same columns as in SongRow. */
+export function SongListHeader() {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex items-center border-b pr-10 text-sm text-muted-foreground max-md:hidden"
+    >
+      <div className="grid min-w-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)_8rem_7rem_3.5rem] gap-4 px-2.5 pb-2">
+        <span className="col-span-2">Song</span>
+        <span>Deine Liste</span>
+        <span>Geladen</span>
+        <span className="text-right">Länge</span>
+      </div>
+    </div>
+  );
+}

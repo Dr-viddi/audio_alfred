@@ -9,7 +9,7 @@ test("lists songs and filters by text and source", async ({ page }) => {
   await expect(list.getByRole("listitem")).toHaveText(/Zweiter Song/);
   await expect(page).toHaveURL(/q=muller/);
 
-  await page.getByRole("radio", { name: "YouTube" }).click();
+  await page.getByRole("radio", { name: "Später ansehen" }).click();
   await expect(page.getByText("Kein Song passt dazu")).toBeVisible();
   await page.getByRole("searchbox", { name: "Songs durchsuchen" }).clear();
   await expect(list.getByRole("listitem")).toHaveText(/Erster Song/);
@@ -17,7 +17,7 @@ test("lists songs and filters by text and source", async ({ page }) => {
   // The filter survives a reload because it lives in the URL.
   await page.reload();
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByRole("radio", { name: "YouTube" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Später ansehen" })).toBeChecked();
 });
 
 test("tells what to do when there are no songs yet", async ({ page, api }) => {

@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { formatDuration, formatNumber } from "@/lib/format";
-import { SOURCE_LABELS } from "@/lib/sources";
+import { SOURCE_ORIGINS } from "@/lib/sources";
 
 interface ReviewCardProps {
   item: ReviewItem;
@@ -110,7 +110,7 @@ function WantedSong({ item }: { item: ReviewItem }) {
         className="size-24 rounded-lg text-3xl md:aspect-square md:h-auto md:w-full md:text-7xl"
       />
       <div className="min-w-0 md:mt-4">
-        <p className="text-sm text-muted-foreground">Gesucht, von {SOURCE_LABELS[item.source]}</p>
+        <p className="text-sm text-muted-foreground">{SOURCE_ORIGINS[item.source]}</p>
         <h2 className="font-display text-xl font-semibold break-words">
           {item.title ?? "Nicht erkannt"}
         </h2>

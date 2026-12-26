@@ -10,6 +10,8 @@ const song = (id: number, artist: string, title: string, source: Song["source"])
   album: null,
   duration: 200,
   downloaded_at: null,
+  video_url: null,
+  file_name: null,
 });
 
 const songs = [

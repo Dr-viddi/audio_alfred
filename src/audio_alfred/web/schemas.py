@@ -21,8 +21,10 @@ class Song(BaseModel):
     title: str
     album: str | None
     duration: int | None
-    source: SourceName
+    source: SourceName  # auf welcher Liste der Song steht; die Musik kommt immer von YouTube
     downloaded_at: datetime | None
+    video_url: str | None  # das Video, aus dem die Datei stammt
+    file_name: str | None
 
 
 SongText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
@@ -59,6 +61,7 @@ class SyncStatus(BaseModel):
     state: Literal["idle", "collecting", "checking", "matching", "downloading"]
     stopping: bool
     current: str | None  # Song, der gerade bearbeitet wird
+    current_source: SourceName | None  # und auf welcher Liste er steht
     index: int  # bearbeiteter Song in diesem Schritt, ab 1
     total: int
     downloaded: int  # geladene Songs insgesamt

@@ -292,6 +292,14 @@ export type Song = {
      * Downloaded At
      */
     downloaded_at: string | null;
+    /**
+     * Video Url
+     */
+    video_url: string | null;
+    /**
+     * File Name
+     */
+    file_name: string | null;
 };
 
 /**
@@ -358,6 +366,10 @@ export type SyncStatus = {
      * Current
      */
     current: string | null;
+    /**
+     * Current Source
+     */
+    current_source: 'youtube' | 'deezer' | 'telegram' | 'shazam' | null;
     /**
      * Index
      */

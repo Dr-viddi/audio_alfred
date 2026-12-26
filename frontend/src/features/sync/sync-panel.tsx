@@ -36,7 +36,7 @@ export function SyncPanel() {
   }
 
   const running = status.state !== "idle";
-  const { title, detail } = describeSync(status);
+  const { title, detail, origin } = describeSync(status);
   const actionError = start.error ?? stop.error;
 
   return (
@@ -45,6 +45,7 @@ export function SyncPanel() {
         <div className="min-w-0">
           <p className="font-semibold">{title}</p>
           <p className={cn("text-muted-foreground", running && "truncate")}>{detail}</p>
+          {origin && <p className="mt-1 text-sm text-muted-foreground">{origin}</p>}
           {!running && (
             <div className="flex flex-wrap gap-x-6">
               {status.failed > 0 && (

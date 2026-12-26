@@ -82,6 +82,8 @@ def test_songs_audio_and_cover(client, db, tmp_path):
     songs = client.get("/api/songs").json()
     assert [(x["title"], x["source"]) for x in songs] == [("Weg", "youtube"), ("Leiser", "youtube")]
     assert songs[0]["downloaded_at"]
+    assert songs[1]["video_url"] == "https://www.youtube.com/watch?v=aaaaaaaaaaa"
+    assert songs[1]["file_name"] == "Lied.opus"
 
     audio = client.get("/api/songs/1/audio")
     assert audio.headers["content-type"] == "audio/ogg" and audio.content == song.read_bytes()
@@ -171,7 +173,7 @@ def test_sync_reports_progress_and_can_be_stopped(client, sources, monkeypatch):
     assert started.wait(5)
     status = client.get("/api/sync").json()
     assert (status["state"], status["index"], status["total"], status["waiting"]) == ("downloading", 1, 3, 3)
-    assert status["current"] == "LEA - Song 0"
+    assert (status["current"], status["current_source"]) == ("LEA - Song 0", "youtube")
     client.post("/api/sync/start")  # zweiter Start ändert nichts
 
     assert client.post("/api/sync/stop").json()["stopping"] is True
