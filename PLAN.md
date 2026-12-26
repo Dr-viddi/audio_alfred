@@ -85,7 +85,7 @@ Rückmeldung („✅ erkannt: Künstler – Titel"). Das kommt als Ausbaustufe i
   pro Song, und du entscheidest bewusst, was du willst.
 - **Ältere Shazams einmalig:** Datenexport als CSV in `imports/shazam/` legen. Ob und wie
   der Export unter Android geht, prüfen wir. Laut Anleitungen von Drittanbietern enthält
-  er eine `SyncedShazams.csv`. Falls es nicht geht, teilst du die wichtigsten Songs von
+  er eine `SyncedSongs.csv` (geprüft im Dezember 2026). Falls es nicht geht, teilst du die wichtigsten Songs von
   Hand an Telegram.
 
 ## Abgleich mit YouTube Music (Deezer, Shazam, Telegram-Text)

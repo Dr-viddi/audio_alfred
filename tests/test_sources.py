@@ -112,6 +112,21 @@ def test_shazam_other_columns_without_key(sep):
     assert t.added_at == datetime(2024, 5, 1, 8, 0, tzinfo=UTC)
 
 
+def test_real_shazam_export_format():
+    """Aufbau der echten SyncedSongs.csv, Inhalt erfunden."""
+    header = '"artist","title","status","date","longitude","latitude"\n'
+    rows = [("Band", "Lied (Live)", "2026-12-21T08:29:23.391Z", "N/A"),
+            ("Band", "Lied (with Gast) [Live]", "2020-01-01T10:00:00.000Z", "0.0"),
+            ("BAND", "lied (live)", "2017-06-28T09:01:51.524Z", "0.0")]
+    text = header + "".join(f'"{a}","{t}","N/A","{d}","{p}","{p}"\n' for a, t, d, p in rows)
+    first, second = shazam.group_songs(shazam.parse_csv(text))
+    assert (first.track.artist, first.track.title, first.count) == ("Band", "Lied (Live)", 2)
+    assert first.track.added_at == datetime(2026, 12, 21, 8, 29, 23, 391000, tzinfo=UTC)
+    # Vielleicht eine andere Aufnahme: nicht schon beim Import zusammenlegen
+    assert (second.track.title, second.count) == ("Lied (with Gast) [Live]", 1)
+    assert first.track.source_id != second.track.source_id
+
+
 def test_unreadable_entries_are_kept_visible(fake_session):
     good, bad = shazam.parse_csv("title,artist\nHalo,Beyoncé\n,Nur Künstler\n,\n")
     assert (good.title, bad.status, bad.raw) == ("Halo", Status.SKIPPED, "Nur Künstler")

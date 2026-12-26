@@ -140,8 +140,10 @@ die Sitzung beenden. Das Tool liest nur den eingetragenen Kanal.
 1. In der Shazam-App nachsehen, ob du angemeldet bist (unter Android mit Google-Konto oder
    E-Mail). Nur dann ist deine Liste bei Shazam gespeichert.
 2. Auf <https://www.shazam.com/privacy> **Download Your Data** wählen, mit demselben Konto anmelden
-   und eine E-Mail-Adresse angeben. Die Daten kommen per E-Mail, das kann bis zu 30 Tage dauern.
-3. Das Archiv entpacken und die CSV-Datei (z. B. `SyncedShazams.csv`) in der Oberfläche unter
+   und eine E-Mail-Adresse angeben. Die E-Mail kann bis zu 30 Tage dauern, oft geht es schneller.
+   Landest du beim Download-Link wieder auf der Startseite, bist du jetzt angemeldet: Klick den Link
+   in der E-Mail im selben Browser noch einmal an.
+3. Das Archiv entpacken und die Datei `SyncedSongs.csv` in der Oberfläche unter
    **Einstellungen → Shazam-Verlauf → Importieren** auswählen. Alfred zeigt, was drinsteht und was
    du schon hast. Du wählst Jahre aus, wie oft ein Song mindestens erkannt wurde, oder hakst einzelne
    ab. Erst nach „vormerken“ und „Neue Songs holen“ wird geladen.

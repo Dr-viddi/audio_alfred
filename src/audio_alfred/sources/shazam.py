@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from ..models import Source, Status, Track
-from ..text import dedup_key, fold
+from ..text import fold
 
 log = logging.getLogger(__name__)
 
@@ -137,13 +137,17 @@ class ShazamSong:
 
 
 def group_songs(tracks: list[Track]) -> list[ShazamSong]:
-    """Mehrfach erkannte Songs zusammenfassen, zuletzt erkannte zuerst."""
+    """Mehrfach erkannte Songs zusammenfassen, zuletzt erkannte zuerst.
+
+    Nur bei gleichem Namen. Ob „Song (Live)“ und „Song (with X) [Live]“ dieselbe Aufnahme sind,
+    entscheidet die Datenbank, dort bleibt es als Duplikat sichtbar.
+    """
     songs: dict[str, ShazamSong] = {}
     for track in tracks:
         if track.status == Status.SKIPPED:  # unlesbare Zeilen einzeln lassen
             songs[track.source_id] = ShazamSong(track, 1)
             continue
-        key = dedup_key(track.artist, track.title) or f"|{fold(track.title or '')}"
+        key = f"{fold(track.artist or '')}|{fold(track.title or '')}"
         song = songs.get(key)
         if song is None:
             # Die ID hängt nur am Song: Ein neuer Export bringt nichts doppelt.
