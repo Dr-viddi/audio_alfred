@@ -11,8 +11,9 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
       brauchbar, und fehlen welche?
 - [ ] Deezer-ID in den Einstellungen eintragen und die Favoriten laden. Danach prüfen, ob auf der
       Prüfliste zu viele oder zu wenige Songs landen
-- [ ] Shazam-Verlauf anfordern: shazam.com/privacy → „Download Your Data“ (dauert bis zu 30 Tage).
-      Kommt die CSV-Datei, die ersten Zeilen ansehen und in den Einstellungen importieren
+- [ ] Shazam-Verlauf: am 26.12.2026 angefordert, die E-Mail kommt bis spätestens 25.01.2027. Dann die
+      ersten Zeilen der CSV-Datei ansehen und importieren. Es sind 3905 Songs, also vorher
+      entscheiden, ob alle oder nur ein Teil geladen werden
 - [ ] Entscheiden, ob Telegram gebraucht wird. Lohnt sich nur für neue Shazams und Links von
       Freunden. Wenn ja: Kanal einrichten und einen Song aus Shazam teilen, um den Text zu prüfen
 
