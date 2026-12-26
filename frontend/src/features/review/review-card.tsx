@@ -16,17 +16,16 @@ import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
 import { SOURCE_ORIGINS } from "@/lib/sources";
 
 interface ReviewCardProps {
   item: ReviewItem;
-  remaining: number;
+  /** The song is decided. The message says what happens with it. */
   onDone: (message: string) => void;
-  onPostpone: () => void;
 }
 
-export function ReviewCard({ item, remaining, onDone, onPostpone }: ReviewCardProps) {
+export function ReviewCard({ item, onDone }: ReviewCardProps) {
   const queryClient = useQueryClient();
   const name = item.title ?? item.original ?? "Der Song";
   const path = { song_id: item.id };
@@ -56,15 +55,10 @@ export function ReviewCard({ item, remaining, onDone, onPostpone }: ReviewCardPr
   const error = choose.error ?? skip.error ?? search.error;
 
   return (
-    <article className="grid items-start gap-5 md:grid-cols-[18rem_minmax(0,1fr)] md:gap-9">
+    <article className="grid gap-7">
       <WantedSong item={item} />
       <div className="grid gap-3">
-        <div className="mb-1 flex items-baseline justify-between gap-4">
-          <h2 className="font-display text-2xl font-semibold">Welcher ist es?</h2>
-          <span className="text-sm whitespace-nowrap text-muted-foreground">
-            noch {formatNumber(remaining)}
-          </span>
-        </div>
+        <h3 className="mb-1 font-display text-xl font-semibold">Welche Aufnahme ist es?</h3>
         {candidates.length === 0 && (
           <p className="text-muted-foreground">
             {search.data
@@ -87,14 +81,14 @@ export function ReviewCard({ item, remaining, onDone, onPostpone }: ReviewCardPr
           onSearch={(text) => search.mutate({ path, body: { text } })}
         />
         {error && <QueryError title="Das hat nicht geklappt" error={error} />}
-        <div className="flex flex-wrap gap-2.5">
-          <Button variant="outline" disabled={busy} onClick={onPostpone}>
-            Später entscheiden
-          </Button>
-          <Button variant="outline" disabled={busy} onClick={() => skip.mutate({ path })}>
-            Nie laden
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          className="justify-self-start"
+          disabled={busy}
+          onClick={() => skip.mutate({ path })}
+        >
+          Nie laden
+        </Button>
       </div>
     </article>
   );
@@ -103,15 +97,15 @@ export function ReviewCard({ item, remaining, onDone, onPostpone }: ReviewCardPr
 function WantedSong({ item }: { item: ReviewItem }) {
   const facts = [item.album, item.duration !== null && formatDuration(item.duration)];
   return (
-    <div className="flex items-center gap-4 md:block">
+    <div className="flex items-start gap-5">
       <Cover
         src={item.cover_url}
         name={item.artist ?? item.title ?? "?"}
-        className="size-24 rounded-lg text-3xl md:aspect-square md:h-auto md:w-full md:text-7xl"
+        className="size-24 rounded-lg text-3xl md:size-36 md:text-5xl"
       />
-      <div className="min-w-0 md:mt-4">
+      <div className="min-w-0">
         <p className="text-sm text-muted-foreground">{SOURCE_ORIGINS[item.source]}</p>
-        <h2 className="font-display text-xl font-semibold break-words">
+        <h2 className="font-display text-2xl font-semibold break-words">
           {item.title ?? "Nicht erkannt"}
         </h2>
         {item.artist && <p className="text-muted-foreground">{item.artist}</p>}

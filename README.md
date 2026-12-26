@@ -56,6 +56,8 @@ per Hand, und es holt nur Songs, die neu dazugekommen sind. Details stehen in
 `Alfred.bat` öffnet Alfred im Browser. Dort holst du neue Songs, hörst sie an, gehst die
 Prüfliste durch und änderst die Einstellungen, auch Deezer und Telegram.
 
+- **Prüfliste:** Links stehen alle offenen Songs, ein grüner Haken heißt „ein Vorschlag passt
+  wahrscheinlich“. Blättern geht per Klick, mit den Pfeilen oder den Pfeiltasten ← →.
 - **Woher kommt ein Song?** Die Spalte „Deine Liste“ zeigt, wo du ihn gemerkt hast (Später
   ansehen, Deezer, Telegram, Shazam). Die Musik selbst kommt immer von YouTube. Der Stift zeigt die
   Details mit Link zum Video und Dateiname.

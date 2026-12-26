@@ -28,14 +28,41 @@ test("decides songs one after the other", async ({ page, api }) => {
   await expect(page.getByText("Alles entschieden")).toBeVisible();
 });
 
-test("postponed songs come back on request", async ({ page }) => {
+test("browses the open songs without deciding", async ({ page, api }) => {
   await page.goto("/pruefliste");
-  await page.getByRole("button", { name: "Später entscheiden" }).click();
-  await expect(page.getByText("noch 1")).toBeVisible();
-  await page.getByRole("button", { name: "Später entscheiden" }).click();
-  await expect(page.getByText("2 Songs hast du auf später verschoben.")).toBeVisible();
-  await page.getByRole("button", { name: "Noch einmal durchgehen" }).click();
-  await expect(page.getByText("noch 2")).toBeVisible();
+  const previous = page.getByRole("button", { name: "Voriger offener Song" });
+  const next = page.getByRole("button", { name: "Nächster offener Song" });
+  const heading = page.getByRole("heading", { level: 2 });
+  await expect(page.getByText("1 von 2")).toBeVisible();
+  await expect(previous).toBeDisabled();
+
+  await next.click();
+  await expect(page.getByText("2 von 2")).toBeVisible();
+  await expect(heading).toHaveText("Nicht erkannt");
+  await expect(next).toBeDisabled();
+  await page.reload(); // the position is part of the URL
+  await expect(heading).toHaveText("Nicht erkannt");
+
+  await page.keyboard.press("ArrowLeft");
+  await expect(heading).toHaveText("Vierter Song");
+  // Inside the search field the arrow keys move the cursor instead.
+  await page.getByRole("textbox", { name: /Selbst suchen/ }).fill("abc");
+  await page.keyboard.press("ArrowRight");
+  await expect(heading).toHaveText("Vierter Song");
+  expect(api.requests).toEqual([]);
+});
+
+test("picks a song from the list on large screens", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/pruefliste");
+  const list = page.getByRole("list", { name: "Offene Songs" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await list.getByRole("button", { name: /Hör dir das mal an/ }).click();
+  await expect(page.getByText("Deine Nachricht: Hör dir das mal an")).toBeVisible();
+  await expect(list.getByRole("button", { name: /Hör dir das mal an/ })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
 });
 
 test("searches for other suggestions", async ({ page, api }) => {

@@ -56,6 +56,7 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 
 ## Erledigt
 
+- [x] Prüfliste mit Übersicht und Pfeilen durchblättern
 - [x] In der App zeigen, von welcher Liste ein Song ist und dass die Musik von YouTube kommt
 - [x] Künstler und Titel in der App korrigieren, mit Vorschlägen für vertauschte Namen und
       Duplikaterkennung in beiden Richtungen
