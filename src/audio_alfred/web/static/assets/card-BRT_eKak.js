@@ -1,1 +1,0 @@
-import{ot as e,yt as t}from"./index-CEKjdxrp.js";var n=t();function r({className:t,...r}){return n.jsx(`div`,{"data-slot":`card`,className:e(`flex flex-col gap-6 rounded-xl border bg-card py-6 text-card-foreground shadow-sm`,t),...r})}export{r as t};

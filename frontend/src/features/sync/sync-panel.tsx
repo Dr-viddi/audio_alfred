@@ -58,6 +58,12 @@ export function SyncPanel() {
                   laden
                 </PanelLink>
               )}
+              {status.missing > 0 && (
+                <Link to="/eintraege" search={{ state: "missing" }} className={PANEL_LINK}>
+                  {formatNumber(status.missing)}{" "}
+                  {status.missing === 1 ? "Datei fehlt" : "Dateien fehlen"}
+                </Link>
+              )}
               {status.names > 0 && (
                 <PanelLink to="/namen">
                   {formatNumber(status.names)} {status.names === 1 ? "Name sieht" : "Namen sehen"}{" "}
@@ -88,9 +94,11 @@ export function SyncPanel() {
   );
 }
 
+const PANEL_LINK = "text-highlight underline underline-offset-4 hover:no-underline";
+
 function PanelLink({ to, children }: { to: LinkProps["to"]; children: ReactNode }) {
   return (
-    <Link to={to} className="text-highlight underline underline-offset-4 hover:no-underline">
+    <Link to={to} className={PANEL_LINK}>
       {children}
     </Link>
   );

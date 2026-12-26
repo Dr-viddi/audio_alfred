@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CheckCheck } from "lucide-react";
 import { useRef, useState } from "react";
-import type { ShazamSong } from "@/api/generated";
+import type { ShazamPreview } from "@/api/generated";
 import { previewShazamExportMutation } from "@/api/generated/@tanstack/react-query.gen";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatSongs } from "@/lib/format";
+import { formatNumber, formatSongs } from "@/lib/format";
 import { SongSelection } from "./song-selection";
 
 /** Choose an export file, look at what is in it, take over some of the songs. */
@@ -57,27 +57,47 @@ export function ShazamPage() {
           {preview.error && (
             <QueryError title="Die Datei lässt sich nicht lesen" error={preview.error} />
           )}
-          {preview.data && <Preview songs={preview.data} onImported={setImported} />}
+          {preview.data && <Preview preview={preview.data} onImported={setImported} />}
         </>
       )}
     </>
   );
 }
 
-function Preview({ songs, onImported }: { songs: ShazamSong[]; onImported: (n: number) => void }) {
+interface PreviewProps {
+  preview: ShazamPreview;
+  onImported: (count: number) => void;
+}
+
+function Preview({ preview: { songs, unreadable }, onImported }: PreviewProps) {
   const fresh = songs.filter((song) => !song.known);
   const known = songs.length - fresh.length;
   if (fresh.length === 0) {
     return <p>Alle {formatSongs(songs.length)} aus dieser Datei hast du schon.</p>;
   }
   return (
-    // The key starts over with fresh filters for another file.
-    <SongSelection
-      key={`${songs.length}-${songs[0]?.id}`}
-      songs={fresh}
-      known={known}
-      onImported={onImported}
-    />
+    <>
+      {unreadable.length > 0 && (
+        <details className="mb-5 text-sm">
+          <summary className="cursor-pointer text-destructive">
+            {unreadable.length === 1 ? "1 Zeile" : `${formatNumber(unreadable.length)} Zeilen`} ohne
+            Songtitel, die Alfred nicht laden kann
+          </summary>
+          <ul className="mt-2 grid max-h-48 gap-1 overflow-y-auto text-muted-foreground">
+            {unreadable.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {/* The key starts over with fresh filters for another file. */}
+      <SongSelection
+        key={`${songs.length}-${songs[0]?.id}`}
+        songs={fresh}
+        known={known}
+        onImported={onImported}
+      />
+    </>
   );
 }
 

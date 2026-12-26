@@ -2,6 +2,7 @@ const LOCALE = "de-DE";
 
 const numberFormat = new Intl.NumberFormat(LOCALE);
 const dateFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" });
+const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" });
 const relativeFormat = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
 
 export function formatNumber(value: number): string {
@@ -20,6 +21,11 @@ export function formatDuration(seconds: number): string {
   const m = Math.floor((whole % 3600) / 60);
   const s = String(whole % 60).padStart(2, "0");
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+/** "26.12.2026, 18:15" */
+export function formatDateTime(iso: string): string {
+  return dateTimeFormat.format(new Date(iso));
 }
 
 /** "heute", "gestern", "vor 3 Tagen", older dates as "12.05.2026". */

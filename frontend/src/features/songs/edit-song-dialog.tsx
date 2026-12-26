@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Song } from "@/api/generated";
@@ -73,6 +74,15 @@ function Origin({ song }: { song: Song }) {
         </Fact>
       )}
       {song.file_name && <Fact name="Datei">{song.file_name}</Fact>}
+      <Fact name="Verlauf">
+        <Link
+          to="/eintraege"
+          search={{ entry: song.id }}
+          className="text-highlight underline underline-offset-4 hover:no-underline"
+        >
+          Alles zu diesem Song ansehen
+        </Link>
+      </Fact>
     </dl>
   );
 }

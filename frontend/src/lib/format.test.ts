@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDay, formatDuration, formatSongs } from "./format";
+import { formatDateTime, formatDay, formatDuration, formatSongs } from "./format";
 
 describe("formatDuration", () => {
   it.each([
@@ -24,6 +24,10 @@ describe("formatDay", () => {
   ])("formats %s as %s", (date, expected) => {
     expect(formatDay(date.toISOString(), now)).toBe(expected);
   });
+});
+
+it("formats date and time", () => {
+  expect(formatDateTime(new Date(2026, 11, 26, 18, 5).toISOString())).toBe("26.12.2026, 18:05");
 });
 
 describe("formatSongs", () => {

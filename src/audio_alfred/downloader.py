@@ -402,7 +402,7 @@ class Downloader:
                 song, certain = SongInfo(row.artist, row.title, row.album or meta.album, meta.year), True
             else:
                 song, certain = song_info(info)
-            if certain:
+            if certain and not row.keep_separate:
                 duplicate_of = self.db.find_downloaded(song.artist, song.title, row.id)
             if duplicate_of is not None:
                 return "Duplikat"

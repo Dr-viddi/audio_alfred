@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ..config import TelegramConfig
 from ..links import parse_message
-from ..models import Source, Track
+from ..models import Source, Status, Track
 from ..resolvers import Resolver
 
 
@@ -169,6 +169,17 @@ def tracks_from_messages(messages: Iterable[RawMessage], resolver: Resolver) -> 
     tracks: list[Track] = []
     for msg in messages:
         items = parse_message(msg.text, msg.urls)
+        if not items:  # z. B. ein Bild oder eine Audiodatei ohne Text
+            tracks.append(
+                Track(
+                    source=Source.TELEGRAM,
+                    source_id=str(msg.id),
+                    added_at=msg.date,
+                    raw="Nachricht ohne Text",
+                    status=Status.SKIPPED,
+                    note="kein Link und kein Songname in der Nachricht",
+                )
+            )
         for i, item in enumerate(items):
             source_id = str(msg.id) if i == 0 else f"{msg.id}-{i}"
             raw = msg.text.strip() or (item.url or item.value)

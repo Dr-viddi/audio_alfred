@@ -8,10 +8,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from ..backup import backup_database
 from ..catalog import LookupFn
 from ..config import Config
 from ..db import Candidate, Database, TrackRow
 from ..downloader import Event, Outcome, Summary
+from ..files import check_files
 from ..lock import sync_lock
 from ..matcher import MatchOutcome, MatchSummary, SearchFn
 from ..models import SOURCE_LABELS
@@ -162,6 +164,8 @@ class SyncJob:
 
     def _sync(self, cfg: Config, db: Database, problems: list[Problem]) -> int:
         stopped = self._stop.is_set
+        backup_database(db, cfg.data_dir)
+        check_files(db, cfg.music_dir)
 
         for report in run_sync(cfg, db, should_stop=stopped):
             if report.error:

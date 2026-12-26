@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import requests
 
-from ..models import Source, Track
+from ..models import Source, Status, Track
 from ..net import TIMEOUT
 
 API = "https://api.deezer.com"
@@ -65,6 +65,15 @@ def fetch_favorites(session: requests.Session, user_id: str) -> Iterator[Track]:
         data = get_json(session, url, params)
         for item in data.get("data", []):
             if item.get("type", "track") != "track":
+                name = item.get("title") or f"Eintrag {item.get('id')}"
+                yield Track(
+                    source=Source.DEEZER,
+                    source_id=f"{item.get('type')}:{item.get('id')}",
+                    title=name,
+                    raw=name,
+                    status=Status.SKIPPED,
+                    note=f"kein Song, sondern „{item.get('type')}“",
+                )
                 continue
             yield track_from_item(item, Source.DEEZER, str(item["id"]))
         url = data.get("next")

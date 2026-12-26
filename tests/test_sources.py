@@ -28,7 +28,9 @@ def test_youtube_entries():
     ]
     assert tracks[0].duration == 359
     assert tracks[2].status == Status.SKIPPED
-    assert len(tracks) == 3
+    # Auch ein unlesbarer Eintrag taucht auf, statt still zu verschwinden.
+    assert (tracks[3].status, tracks[3].note) == (Status.SKIPPED, "YouTube nennt kein Video dazu")
+    assert len(tracks) == len(entries)
 
 
 def test_youtube_auth_options():
@@ -110,6 +112,15 @@ def test_shazam_other_columns_without_key(sep):
     assert t.added_at == datetime(2024, 5, 1, 8, 0, tzinfo=UTC)
 
 
+def test_unreadable_entries_are_kept_visible(fake_session):
+    good, bad = shazam.parse_csv("title,artist\nHalo,Beyoncé\n,Nur Künstler\n,\n")
+    assert (good.title, bad.status, bad.raw) == ("Halo", Status.SKIPPED, "Nur Künstler")
+    fake_session.routes = {"https://api.deezer.com/user/42/tracks": FakeResponse(
+        "p", json_data={"data": [DEEZER_ITEM, {"id": 5, "type": "episode", "title": "Podcast"}]})}
+    song, episode = deezer.fetch_favorites(fake_session, "42")
+    assert (episode.title, episode.status) == ("Podcast", Status.SKIPPED)
+
+
 def test_shazam_no_header():
     with pytest.raises(shazam.ShazamError):
         shazam.parse_csv("a,b\n1,2\n")
@@ -153,7 +164,9 @@ def test_telegram_messages_to_tracks(fake_session):
         ("11", "Beyoncé", "Halo"),
         ("12", "Daft Punk", "Harder, Better, Faster, Stronger"),
         ("12-1", "Queen", "Bohemian Rhapsody"),
+        ("13", None, None),
     ]
+    assert tracks[4].status == Status.SKIPPED and "kein Link" in tracks[4].note
     assert tracks[0].youtube_id == "aaaaaaaaaaa"
     assert tracks[2].deezer_id == "3135556"
     assert all(t.source == Source.TELEGRAM and t.added_at == date for t in tracks)

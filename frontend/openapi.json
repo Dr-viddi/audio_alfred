@@ -248,6 +248,184 @@
         }
       }
     },
+    "/api/entries": {
+      "get": {
+        "summary": "List Entries",
+        "description": "Wirklich alles, was je auf einer Liste stand, neueste zuerst.",
+        "operationId": "list_entries",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Entry"
+                  },
+                  "type": "array",
+                  "title": "Response List Entries"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entries/{entry_id}": {
+      "get": {
+        "summary": "Get Entry",
+        "operationId": "get_entry",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entries/{entry_id}/load": {
+      "post": {
+        "summary": "Request Entry Load",
+        "description": "Einen aussortierten, fehlgeschlagenen oder gelöschten Song beim nächsten Sync doch laden.",
+        "operationId": "request_entry_load",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/entries/{entry_id}/dismiss": {
+      "post": {
+        "summary": "Dismiss Missing File",
+        "description": "Die Datei fehlt mit Absicht.",
+        "operationId": "dismiss_missing_file",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sync": {
       "get": {
         "summary": "Get Sync Status",
@@ -640,11 +818,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/ShazamSong"
-                  },
-                  "type": "array",
-                  "title": "Response Preview Shazam Export"
+                  "$ref": "#/components/schemas/ShazamPreview"
                 }
               }
             }
@@ -853,6 +1027,160 @@
         ],
         "title": "Check"
       },
+      "Entry": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "youtube",
+              "deezer",
+              "telegram",
+              "shazam"
+            ],
+            "title": "Source"
+          },
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "downloaded",
+              "missing",
+              "new",
+              "review",
+              "failed",
+              "duplicate",
+              "skipped"
+            ],
+            "title": "State"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen"
+          },
+          "original": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original"
+          },
+          "video_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Url"
+          },
+          "file_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "artist",
+          "title",
+          "state",
+          "reason",
+          "first_seen",
+          "original",
+          "video_url",
+          "file_name"
+        ],
+        "title": "Entry",
+        "description": "Ein Eintrag von einer deiner Listen. Jeder steht in genau einem Zustand."
+      },
+      "EntryDetail": {
+        "properties": {
+          "entry": {
+            "$ref": "#/components/schemas/Entry"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryEvent"
+            },
+            "type": "array",
+            "title": "History"
+          },
+          "duplicate_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Entry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "duplicates": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "type": "array",
+            "title": "Duplicates"
+          },
+          "can_load": {
+            "type": "boolean",
+            "title": "Can Load"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entry",
+          "history",
+          "duplicate_of",
+          "duplicates",
+          "can_load"
+        ],
+        "title": "EntryDetail"
+      },
       "ErrorMessage": {
         "properties": {
           "detail": {
@@ -939,6 +1267,25 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HistoryEvent": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "text"
+        ],
+        "title": "HistoryEvent"
       },
       "NameSuggestion": {
         "properties": {
@@ -1261,6 +1608,30 @@
         ],
         "title": "ShazamImport"
       },
+      "ShazamPreview": {
+        "properties": {
+          "songs": {
+            "items": {
+              "$ref": "#/components/schemas/ShazamSong"
+            },
+            "type": "array",
+            "title": "Songs"
+          },
+          "unreadable": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unreadable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "songs",
+          "unreadable"
+        ],
+        "title": "ShazamPreview"
+      },
       "ShazamSelection": {
         "properties": {
           "songs": {
@@ -1576,6 +1947,10 @@
             "type": "integer",
             "title": "Names"
           },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
           "last_result": {
             "anyOf": [
               {
@@ -1600,6 +1975,7 @@
           "review",
           "failed",
           "names",
+          "missing",
           "last_result"
         ],
         "title": "SyncStatus"

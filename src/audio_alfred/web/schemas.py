@@ -44,6 +44,37 @@ class NameSuggestion(BaseModel):
     original: str | None  # ursprünglicher Name des Videos
 
 
+EntryState = Literal["downloaded", "missing", "new", "review", "failed", "duplicate", "skipped"]
+
+
+class Entry(BaseModel):
+    """Ein Eintrag von einer deiner Listen. Jeder steht in genau einem Zustand."""
+
+    id: int
+    source: SourceName
+    artist: str | None
+    title: str
+    state: EntryState
+    reason: str | None  # warum er in diesem Zustand ist
+    first_seen: datetime
+    original: str | None  # wie er auf der Liste hieß
+    video_url: str | None
+    file_name: str | None
+
+
+class HistoryEvent(BaseModel):
+    at: datetime
+    text: str
+
+
+class EntryDetail(BaseModel):
+    entry: Entry
+    history: list[HistoryEvent]  # Ältestes zuerst
+    duplicate_of: Entry | None
+    duplicates: list[Entry]  # Einträge, die als Duplikat hiervon gelten
+    can_load: bool  # lässt sich noch (einmal) anfordern
+
+
 class SyncProblem(BaseModel):
     """Etwas, das beim letzten Lauf nicht geklappt hat."""
 
@@ -69,6 +100,7 @@ class SyncStatus(BaseModel):
     review: int  # Songs auf der Prüfliste
     failed: int  # Songs, die sich nicht laden ließen
     names: int  # Songs, deren Künstler und Titel vermutlich vertauscht sind
+    missing: int  # geladene Songs, deren Datei nicht mehr da ist
     last_result: SyncResult | None
 
 
@@ -172,6 +204,11 @@ class ShazamSong(BaseModel):
     count: Annotated[int, Field(ge=1)]  # wie oft erkannt
     last_at: datetime | None  # zuletzt erkannt
     known: bool  # schon geladen oder vorgemerkt
+
+
+class ShazamPreview(BaseModel):
+    songs: list[ShazamSong]
+    unreadable: list[str]  # Zeilen ohne Songtitel
 
 
 class ShazamSelection(BaseModel):

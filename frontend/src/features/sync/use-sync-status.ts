@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import {
   getSyncStatusOptions,
+  listEntriesQueryKey,
   listFailedSongsQueryKey,
   listNameSuggestionsQueryKey,
   listReviewQueryKey,
@@ -28,6 +29,7 @@ export function useRefreshAfterSync() {
 
   useEffect(() => {
     queryClient.invalidateQueries({ queryKey: listSongsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: listEntriesQueryKey() });
   }, [queryClient, downloaded]);
 
   useEffect(() => {

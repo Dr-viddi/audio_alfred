@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { checkSetup, chooseReviewCandidate, finishTelegramLogin, getSettings, getSongAudio, getSongCover, getSyncStatus, importShazamSongs, keepSongName, listFailedSongs, listNameSuggestions, listReview, listSongs, openMusicFolder, type Options, previewShazamExport, requestTelegramCode, retryFailedSongs, searchReviewCandidates, skipReviewItem, startSync, stopSync, updateSettings, updateSong } from '../sdk.gen';
-import type { CheckSetupData, CheckSetupResponse, ChooseReviewCandidateData, ChooseReviewCandidateError, ChooseReviewCandidateResponse, FinishTelegramLoginData, FinishTelegramLoginError, FinishTelegramLoginResponse, GetSettingsData, GetSettingsResponse, GetSongAudioData, GetSongAudioError, GetSongCoverData, GetSongCoverError, GetSyncStatusData, GetSyncStatusResponse, ImportShazamSongsData, ImportShazamSongsError, ImportShazamSongsResponse, KeepSongNameData, KeepSongNameError, KeepSongNameResponse, ListFailedSongsData, ListFailedSongsResponse, ListNameSuggestionsData, ListNameSuggestionsResponse, ListReviewData, ListReviewResponse, ListSongsData, ListSongsResponse, OpenMusicFolderData, OpenMusicFolderError, OpenMusicFolderResponse, PreviewShazamExportData, PreviewShazamExportError, PreviewShazamExportResponse, RequestTelegramCodeData, RequestTelegramCodeError, RequestTelegramCodeResponse, RetryFailedSongsData, RetryFailedSongsResponse, SearchReviewCandidatesData, SearchReviewCandidatesError, SearchReviewCandidatesResponse, SkipReviewItemData, SkipReviewItemError, SkipReviewItemResponse, StartSyncData, StartSyncResponse, StopSyncData, StopSyncResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse, UpdateSongData, UpdateSongError, UpdateSongResponse } from '../types.gen';
+import { checkSetup, chooseReviewCandidate, dismissMissingFile, finishTelegramLogin, getEntry, getSettings, getSongAudio, getSongCover, getSyncStatus, importShazamSongs, keepSongName, listEntries, listFailedSongs, listNameSuggestions, listReview, listSongs, openMusicFolder, type Options, previewShazamExport, requestEntryLoad, requestTelegramCode, retryFailedSongs, searchReviewCandidates, skipReviewItem, startSync, stopSync, updateSettings, updateSong } from '../sdk.gen';
+import type { CheckSetupData, CheckSetupResponse, ChooseReviewCandidateData, ChooseReviewCandidateError, ChooseReviewCandidateResponse, DismissMissingFileData, DismissMissingFileError, DismissMissingFileResponse, FinishTelegramLoginData, FinishTelegramLoginError, FinishTelegramLoginResponse, GetEntryData, GetEntryError, GetEntryResponse, GetSettingsData, GetSettingsResponse, GetSongAudioData, GetSongAudioError, GetSongCoverData, GetSongCoverError, GetSyncStatusData, GetSyncStatusResponse, ImportShazamSongsData, ImportShazamSongsError, ImportShazamSongsResponse, KeepSongNameData, KeepSongNameError, KeepSongNameResponse, ListEntriesData, ListEntriesResponse, ListFailedSongsData, ListFailedSongsResponse, ListNameSuggestionsData, ListNameSuggestionsResponse, ListReviewData, ListReviewResponse, ListSongsData, ListSongsResponse, OpenMusicFolderData, OpenMusicFolderError, OpenMusicFolderResponse, PreviewShazamExportData, PreviewShazamExportError, PreviewShazamExportResponse, RequestEntryLoadData, RequestEntryLoadError, RequestEntryLoadResponse, RequestTelegramCodeData, RequestTelegramCodeError, RequestTelegramCodeResponse, RetryFailedSongsData, RetryFailedSongsResponse, SearchReviewCandidatesData, SearchReviewCandidatesError, SearchReviewCandidatesResponse, SkipReviewItemData, SkipReviewItemError, SkipReviewItemResponse, StartSyncData, StartSyncResponse, StopSyncData, StopSyncResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse, UpdateSongData, UpdateSongError, UpdateSongResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -158,6 +158,82 @@ export const openMusicFolderMutation = (options?: Partial<Options<OpenMusicFolde
     const mutationOptions: UseMutationOptions<OpenMusicFolderResponse, OpenMusicFolderError, Options<OpenMusicFolderData>> = {
         mutationFn: async (fnOptions) => {
             const { data } = await openMusicFolder({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+export const listEntriesQueryKey = (options?: Options<ListEntriesData>) => createQueryKey('listEntries', options);
+
+/**
+ * List Entries
+ *
+ * Wirklich alles, was je auf einer Liste stand, neueste zuerst.
+ */
+export const listEntriesOptions = (options?: Options<ListEntriesData>) => queryOptions<ListEntriesResponse, DefaultError, ListEntriesResponse, ReturnType<typeof listEntriesQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listEntries({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listEntriesQueryKey(options)
+});
+
+export const getEntryQueryKey = (options: Options<GetEntryData>) => createQueryKey('getEntry', options);
+
+/**
+ * Get Entry
+ */
+export const getEntryOptions = (options: Options<GetEntryData>) => queryOptions<GetEntryResponse, GetEntryError, GetEntryResponse, ReturnType<typeof getEntryQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await getEntry({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: getEntryQueryKey(options)
+});
+
+/**
+ * Request Entry Load
+ *
+ * Einen aussortierten, fehlgeschlagenen oder gelöschten Song beim nächsten Sync doch laden.
+ */
+export const requestEntryLoadMutation = (options?: Partial<Options<RequestEntryLoadData>>): UseMutationOptions<RequestEntryLoadResponse, RequestEntryLoadError, Options<RequestEntryLoadData>> => {
+    const mutationOptions: UseMutationOptions<RequestEntryLoadResponse, RequestEntryLoadError, Options<RequestEntryLoadData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await requestEntryLoad({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Dismiss Missing File
+ *
+ * Die Datei fehlt mit Absicht.
+ */
+export const dismissMissingFileMutation = (options?: Partial<Options<DismissMissingFileData>>): UseMutationOptions<DismissMissingFileResponse, DismissMissingFileError, Options<DismissMissingFileData>> => {
+    const mutationOptions: UseMutationOptions<DismissMissingFileResponse, DismissMissingFileError, Options<DismissMissingFileData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await dismissMissingFile({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

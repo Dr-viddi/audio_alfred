@@ -53,6 +53,17 @@ def tracks_from_entries(entries: Iterable[dict | None]) -> list[Track]:
     tracks: list[Track] = []
     for entry in entries:
         if not entry or not entry.get("id"):
+            name = (entry or {}).get("title") or "Eintrag ohne Titel"
+            tracks.append(
+                Track(
+                    source=Source.YOUTUBE,
+                    source_id=f"unlesbar:{name}",
+                    title=name,
+                    raw=name,
+                    status=Status.SKIPPED,
+                    note="YouTube nennt kein Video dazu",
+                )
+            )
             continue
         video_id = entry["id"]
         raw_title = entry.get("title") or ""

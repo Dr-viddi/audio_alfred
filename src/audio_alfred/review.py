@@ -66,7 +66,7 @@ def review_all(
                     continue
                 video_id = candidates[int(answer) - 1].youtube_id
             if video_id:
-                if db.set_match(row.id, video_id, 1.0):
+                if db.set_match(row.id, video_id, 1.0, by_user=True):
                     out("  Den Song hast du schon.")
                 else:
                     chosen += 1

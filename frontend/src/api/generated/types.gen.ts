@@ -33,6 +33,74 @@ export type Check = {
 };
 
 /**
+ * Entry
+ *
+ * Ein Eintrag von einer deiner Listen. Jeder steht in genau einem Zustand.
+ */
+export type Entry = {
+    /**
+     * Id
+     */
+    id: number;
+    /**
+     * Source
+     */
+    source: 'youtube' | 'deezer' | 'telegram' | 'shazam';
+    /**
+     * Artist
+     */
+    artist: string | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * State
+     */
+    state: 'downloaded' | 'missing' | 'new' | 'review' | 'failed' | 'duplicate' | 'skipped';
+    /**
+     * Reason
+     */
+    reason: string | null;
+    /**
+     * First Seen
+     */
+    first_seen: string;
+    /**
+     * Original
+     */
+    original: string | null;
+    /**
+     * Video Url
+     */
+    video_url: string | null;
+    /**
+     * File Name
+     */
+    file_name: string | null;
+};
+
+/**
+ * EntryDetail
+ */
+export type EntryDetail = {
+    entry: Entry;
+    /**
+     * History
+     */
+    history: Array<HistoryEvent>;
+    duplicate_of: Entry | null;
+    /**
+     * Duplicates
+     */
+    duplicates: Array<Entry>;
+    /**
+     * Can Load
+     */
+    can_load: boolean;
+};
+
+/**
  * ErrorMessage
  */
 export type ErrorMessage = {
@@ -84,6 +152,20 @@ export type HttpValidationError = {
      * Detail
      */
     detail?: Array<ValidationError>;
+};
+
+/**
+ * HistoryEvent
+ */
+export type HistoryEvent = {
+    /**
+     * At
+     */
+    at: string;
+    /**
+     * Text
+     */
+    text: string;
 };
 
 /**
@@ -258,6 +340,20 @@ export type ShazamImport = {
      * Songs
      */
     songs: number;
+};
+
+/**
+ * ShazamPreview
+ */
+export type ShazamPreview = {
+    /**
+     * Songs
+     */
+    songs: Array<ShazamSong>;
+    /**
+     * Unreadable
+     */
+    unreadable: Array<string>;
 };
 
 /**
@@ -440,6 +536,10 @@ export type SyncStatus = {
      * Names
      */
     names: number;
+    /**
+     * Missing
+     */
+    missing: number;
     last_result: SyncResult | null;
 };
 
@@ -738,6 +838,134 @@ export type OpenMusicFolderResponses = {
 
 export type OpenMusicFolderResponse = OpenMusicFolderResponses[keyof OpenMusicFolderResponses];
 
+export type ListEntriesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/entries';
+};
+
+export type ListEntriesResponses = {
+    /**
+     * Response List Entries
+     *
+     * Successful Response
+     */
+    200: Array<Entry>;
+};
+
+export type ListEntriesResponse = ListEntriesResponses[keyof ListEntriesResponses];
+
+export type GetEntryData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: number;
+    };
+    query?: never;
+    url: '/api/entries/{entry_id}';
+};
+
+export type GetEntryErrors = {
+    /**
+     * Not Found
+     */
+    404: ErrorMessage;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetEntryError = GetEntryErrors[keyof GetEntryErrors];
+
+export type GetEntryResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntryDetail;
+};
+
+export type GetEntryResponse = GetEntryResponses[keyof GetEntryResponses];
+
+export type RequestEntryLoadData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: number;
+    };
+    query?: never;
+    url: '/api/entries/{entry_id}/load';
+};
+
+export type RequestEntryLoadErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorMessage;
+    /**
+     * Not Found
+     */
+    404: ErrorMessage;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RequestEntryLoadError = RequestEntryLoadErrors[keyof RequestEntryLoadErrors];
+
+export type RequestEntryLoadResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type RequestEntryLoadResponse = RequestEntryLoadResponses[keyof RequestEntryLoadResponses];
+
+export type DismissMissingFileData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: number;
+    };
+    query?: never;
+    url: '/api/entries/{entry_id}/dismiss';
+};
+
+export type DismissMissingFileErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorMessage;
+    /**
+     * Not Found
+     */
+    404: ErrorMessage;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DismissMissingFileError = DismissMissingFileErrors[keyof DismissMissingFileErrors];
+
+export type DismissMissingFileResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DismissMissingFileResponse = DismissMissingFileResponses[keyof DismissMissingFileResponses];
+
 export type GetSyncStatusData = {
     body?: never;
     path?: never;
@@ -1031,11 +1259,9 @@ export type PreviewShazamExportError = PreviewShazamExportErrors[keyof PreviewSh
 
 export type PreviewShazamExportResponses = {
     /**
-     * Response Preview Shazam Export
-     *
      * Successful Response
      */
-    200: Array<ShazamSong>;
+    200: ShazamPreview;
 };
 
 export type PreviewShazamExportResponse = PreviewShazamExportResponses[keyof PreviewShazamExportResponses];

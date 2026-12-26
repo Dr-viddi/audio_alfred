@@ -92,9 +92,24 @@ Prüfliste durch und änderst die Einstellungen, auch Deezer und Telegram.
   Songs im Deezer-Katalog nach (ohne Anmeldung) und zeigt auf der Startseite **„… Namen sehen
   vertauscht aus“**. Geändert wird nur, was du bestätigst. Jeden Namen kannst du auch selbst mit
   dem Stift in der Songliste ändern. Datei und Tags werden mit umbenannt.
-- Löschst du eine Datei aus dem Musikordner, wird sie **nicht** wieder geladen.
+- Löschst du eine Datei aus dem Musikordner, zeigt die Startseite **„Datei fehlt“**. Du entscheidest,
+  ob Alfred sie neu lädt oder ob das Absicht war. Umbenannte Dateien erkennt er am YouTube-Link in
+  den Tags von selbst wieder.
 - Dateien, die schon im Musikordner liegen, werden erkannt und nicht doppelt geladen. Das gilt
   auch, wenn die Datenbank verloren geht, etwa nach einem neu aufgesetzten PC.
+
+## Nichts geht verloren
+
+- **Einträge:** Die Seite „Einträge“ zeigt alles, was je auf deinen Listen stand, auch Duplikate,
+  private Videos und unlesbare Zeilen. Jeder Eintrag steht in genau einer Gruppe, die Zahlen gehen
+  also immer auf.
+- **Verlauf:** Ein Klick auf einen Eintrag zeigt, was mit ihm passiert ist: woher er kam, welches
+  Video geladen oder ersetzt wurde, warum er als Duplikat gilt und wie er umbenannt wurde.
+- **Doch laden:** Zu Unrecht aussortiert? „Trotzdem laden“ holt den Song beim nächsten Mal, auch
+  neben einem gleichnamigen.
+- **Sicherung:** Vor jedem Lauf sichert Alfred die Datenbank in `data\backups\`, wenn sich etwas
+  geändert hat. Die letzten zehn bleiben. Zum Zurückholen Alfred schließen und die gewünschte Datei
+  als `alfred.db` nach `data\` kopieren.
 
 ## Telegram-Posteingang einrichten (optional)
 

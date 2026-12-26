@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckSetupData, CheckSetupResponses, ChooseReviewCandidateData, ChooseReviewCandidateErrors, ChooseReviewCandidateResponses, FinishTelegramLoginData, FinishTelegramLoginErrors, FinishTelegramLoginResponses, GetSettingsData, GetSettingsResponses, GetSongAudioData, GetSongAudioErrors, GetSongAudioResponses, GetSongCoverData, GetSongCoverErrors, GetSongCoverResponses, GetSyncStatusData, GetSyncStatusResponses, ImportShazamSongsData, ImportShazamSongsErrors, ImportShazamSongsResponses, KeepSongNameData, KeepSongNameErrors, KeepSongNameResponses, ListFailedSongsData, ListFailedSongsResponses, ListNameSuggestionsData, ListNameSuggestionsResponses, ListReviewData, ListReviewResponses, ListSongsData, ListSongsResponses, OpenMusicFolderData, OpenMusicFolderErrors, OpenMusicFolderResponses, PreviewShazamExportData, PreviewShazamExportErrors, PreviewShazamExportResponses, RequestTelegramCodeData, RequestTelegramCodeErrors, RequestTelegramCodeResponses, RetryFailedSongsData, RetryFailedSongsResponses, SearchReviewCandidatesData, SearchReviewCandidatesErrors, SearchReviewCandidatesResponses, SkipReviewItemData, SkipReviewItemErrors, SkipReviewItemResponses, StartSyncData, StartSyncResponses, StopSyncData, StopSyncResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses, UpdateSongData, UpdateSongErrors, UpdateSongResponses } from './types.gen';
+import type { CheckSetupData, CheckSetupResponses, ChooseReviewCandidateData, ChooseReviewCandidateErrors, ChooseReviewCandidateResponses, DismissMissingFileData, DismissMissingFileErrors, DismissMissingFileResponses, FinishTelegramLoginData, FinishTelegramLoginErrors, FinishTelegramLoginResponses, GetEntryData, GetEntryErrors, GetEntryResponses, GetSettingsData, GetSettingsResponses, GetSongAudioData, GetSongAudioErrors, GetSongAudioResponses, GetSongCoverData, GetSongCoverErrors, GetSongCoverResponses, GetSyncStatusData, GetSyncStatusResponses, ImportShazamSongsData, ImportShazamSongsErrors, ImportShazamSongsResponses, KeepSongNameData, KeepSongNameErrors, KeepSongNameResponses, ListEntriesData, ListEntriesResponses, ListFailedSongsData, ListFailedSongsResponses, ListNameSuggestionsData, ListNameSuggestionsResponses, ListReviewData, ListReviewResponses, ListSongsData, ListSongsResponses, OpenMusicFolderData, OpenMusicFolderErrors, OpenMusicFolderResponses, PreviewShazamExportData, PreviewShazamExportErrors, PreviewShazamExportResponses, RequestEntryLoadData, RequestEntryLoadErrors, RequestEntryLoadResponses, RequestTelegramCodeData, RequestTelegramCodeErrors, RequestTelegramCodeResponses, RetryFailedSongsData, RetryFailedSongsResponses, SearchReviewCandidatesData, SearchReviewCandidatesErrors, SearchReviewCandidatesResponses, SkipReviewItemData, SkipReviewItemErrors, SkipReviewItemResponses, StartSyncData, StartSyncResponses, StopSyncData, StopSyncResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses, UpdateSongData, UpdateSongErrors, UpdateSongResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -65,6 +65,32 @@ export const getSongCover = <ThrowOnError extends boolean = false>(options: Opti
  * Open Music Folder
  */
 export const openMusicFolder = <ThrowOnError extends boolean = false>(options?: Options<OpenMusicFolderData, ThrowOnError>): RequestResult<OpenMusicFolderResponses, OpenMusicFolderErrors, ThrowOnError> => (options?.client ?? client).post<OpenMusicFolderResponses, OpenMusicFolderErrors, ThrowOnError>({ url: '/api/music-folder/open', ...options });
+
+/**
+ * List Entries
+ *
+ * Wirklich alles, was je auf einer Liste stand, neueste zuerst.
+ */
+export const listEntries = <ThrowOnError extends boolean = false>(options?: Options<ListEntriesData, ThrowOnError>): RequestResult<ListEntriesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListEntriesResponses, unknown, ThrowOnError>({ url: '/api/entries', ...options });
+
+/**
+ * Get Entry
+ */
+export const getEntry = <ThrowOnError extends boolean = false>(options: Options<GetEntryData, ThrowOnError>): RequestResult<GetEntryResponses, GetEntryErrors, ThrowOnError> => (options.client ?? client).get<GetEntryResponses, GetEntryErrors, ThrowOnError>({ url: '/api/entries/{entry_id}', ...options });
+
+/**
+ * Request Entry Load
+ *
+ * Einen aussortierten, fehlgeschlagenen oder gelöschten Song beim nächsten Sync doch laden.
+ */
+export const requestEntryLoad = <ThrowOnError extends boolean = false>(options: Options<RequestEntryLoadData, ThrowOnError>): RequestResult<RequestEntryLoadResponses, RequestEntryLoadErrors, ThrowOnError> => (options.client ?? client).post<RequestEntryLoadResponses, RequestEntryLoadErrors, ThrowOnError>({ url: '/api/entries/{entry_id}/load', ...options });
+
+/**
+ * Dismiss Missing File
+ *
+ * Die Datei fehlt mit Absicht.
+ */
+export const dismissMissingFile = <ThrowOnError extends boolean = false>(options: Options<DismissMissingFileData, ThrowOnError>): RequestResult<DismissMissingFileResponses, DismissMissingFileErrors, ThrowOnError> => (options.client ?? client).post<DismissMissingFileResponses, DismissMissingFileErrors, ThrowOnError>({ url: '/api/entries/{entry_id}/dismiss', ...options });
 
 /**
  * Get Sync Status

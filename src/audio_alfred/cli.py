@@ -9,10 +9,12 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .backup import backup_database
 from .catalog import deezer_lookup
 from .config import DEFAULT_CONFIG_NAME, Config, ConfigError, load_config
 from .db import AddResult, Candidate, Database, TrackRow
 from .downloader import MAX_ATTEMPTS, Event, Outcome, SetupError, Summary
+from .files import check_files
 from .lock import sync_lock
 from .matcher import MatchOutcome, MatchSummary, ytmusic_search
 from .models import SOURCE_LABELS, STATUS_LABELS, Source, Status
@@ -60,6 +62,10 @@ def _sync(cfg: Config, args: argparse.Namespace) -> int:
     only = {Source(s) for s in args.only} if args.only else None
     db = Database(cfg.db_path)
     try:
+        if not args.dry_run:
+            backup_database(db, cfg.data_dir)
+            if missing := check_files(db, cfg.music_dir):
+                print(f"Achtung: {missing} geladene Dateien fehlen in {cfg.music_dir}. Mehr dazu in Alfred.bat.")
         print("Sammle Songs …" + ("  (Probelauf, es wird nichts gespeichert)" if args.dry_run else ""))
         reports = run_sync(cfg, db, only=only, dry_run=args.dry_run)
         ok = _print_reports(reports, args.verbose, args.dry_run)

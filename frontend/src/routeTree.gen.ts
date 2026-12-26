@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as EinstellungenRouteImport } from './routes/einstellungen'
+import { Route as EintraegeRouteImport } from './routes/eintraege'
 import { Route as FehlgeschlagenRouteImport } from './routes/fehlgeschlagen'
 import { Route as NamenRouteImport } from './routes/namen'
 import { Route as PrueflisteRouteImport } from './routes/pruefliste'
@@ -24,6 +25,11 @@ const IndexRoute = IndexRouteImport.update({
 const EinstellungenRoute = EinstellungenRouteImport.update({
   id: '/einstellungen',
   path: '/einstellungen',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EintraegeRoute = EintraegeRouteImport.update({
+  id: '/eintraege',
+  path: '/eintraege',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FehlgeschlagenRoute = FehlgeschlagenRouteImport.update({
@@ -50,6 +56,7 @@ const ShazamRoute = ShazamRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/einstellungen': typeof EinstellungenRoute
+  '/eintraege': typeof EintraegeRoute
   '/fehlgeschlagen': typeof FehlgeschlagenRoute
   '/namen': typeof NamenRoute
   '/pruefliste': typeof PrueflisteRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/einstellungen': typeof EinstellungenRoute
+  '/eintraege': typeof EintraegeRoute
   '/fehlgeschlagen': typeof FehlgeschlagenRoute
   '/namen': typeof NamenRoute
   '/pruefliste': typeof PrueflisteRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/einstellungen': typeof EinstellungenRoute
+  '/eintraege': typeof EintraegeRoute
   '/fehlgeschlagen': typeof FehlgeschlagenRoute
   '/namen': typeof NamenRoute
   '/pruefliste': typeof PrueflisteRoute
@@ -77,6 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/einstellungen'
+    | '/eintraege'
     | '/fehlgeschlagen'
     | '/namen'
     | '/pruefliste'
@@ -85,6 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/einstellungen'
+    | '/eintraege'
     | '/fehlgeschlagen'
     | '/namen'
     | '/pruefliste'
@@ -93,6 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/einstellungen'
+    | '/eintraege'
     | '/fehlgeschlagen'
     | '/namen'
     | '/pruefliste'
@@ -102,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   EinstellungenRoute: typeof EinstellungenRoute
+  EintraegeRoute: typeof EintraegeRoute
   FehlgeschlagenRoute: typeof FehlgeschlagenRoute
   NamenRoute: typeof NamenRoute
   PrueflisteRoute: typeof PrueflisteRoute
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/einstellungen'
       fullPath: '/einstellungen'
       preLoaderRoute: typeof EinstellungenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/eintraege': {
+      id: '/eintraege'
+      path: '/eintraege'
+      fullPath: '/eintraege'
+      preLoaderRoute: typeof EintraegeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/fehlgeschlagen': {
@@ -158,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   EinstellungenRoute: EinstellungenRoute,
+  EintraegeRoute: EintraegeRoute,
   FehlgeschlagenRoute: FehlgeschlagenRoute,
   NamenRoute: NamenRoute,
   PrueflisteRoute: PrueflisteRoute,

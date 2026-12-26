@@ -15,7 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..models import Source, Track
+from ..models import Source, Status, Track
 from ..text import dedup_key, fold
 
 log = logging.getLogger(__name__)
@@ -94,6 +94,18 @@ def parse_csv(text: str, file_label: str = "") -> list[Track]:
         title = (row.get(c_title) or "").strip() if c_title else ""
         artist = (row.get(c_artist) or "").strip() if c_artist else ""
         if not title:
+            content = ", ".join(str(v).strip() for v in row.values() if v)
+            if content:  # leere Zeilen am Ende zählen nicht
+                tracks.append(
+                    Track(
+                        source=Source.SHAZAM,
+                        source_id=f"unlesbar:{hashlib.sha1(content.encode()).hexdigest()[:16]}",
+                        artist=artist or None,
+                        raw=content,
+                        status=Status.SKIPPED,
+                        note="Zeile ohne Songtitel",
+                    )
+                )
             continue
         date_raw = (row.get(c_date) or "").strip() if c_date else ""
         key = (row.get(c_key) or "").strip() if c_key else ""
@@ -128,6 +140,9 @@ def group_songs(tracks: list[Track]) -> list[ShazamSong]:
     """Mehrfach erkannte Songs zusammenfassen, zuletzt erkannte zuerst."""
     songs: dict[str, ShazamSong] = {}
     for track in tracks:
+        if track.status == Status.SKIPPED:  # unlesbare Zeilen einzeln lassen
+            songs[track.source_id] = ShazamSong(track, 1)
+            continue
         key = dedup_key(track.artist, track.title) or f"|{fold(track.title or '')}"
         song = songs.get(key)
         if song is None:

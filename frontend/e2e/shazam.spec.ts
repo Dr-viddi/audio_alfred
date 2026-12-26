@@ -15,12 +15,15 @@ const file = { name: "SyncedShazams.csv", mimeType: "text/csv", buffer: Buffer.f
 test("previews an export and takes over a selection", async ({ page, api }) => {
   api.on("POST /api/shazam/preview", (route) =>
     route.fulfill({
-      json: [
-        song("a", "2024-05-01T12:00:00Z", 3),
-        song("b", "2024-04-01T12:00:00Z"),
-        song("c", "2018-01-01T12:00:00Z", 2),
-        song("d", "2018-02-01T12:00:00Z", 1, true),
-      ],
+      json: {
+        songs: [
+          song("a", "2024-05-01T12:00:00Z", 3),
+          song("b", "2024-04-01T12:00:00Z"),
+          song("c", "2018-01-01T12:00:00Z", 2),
+          song("d", "2018-02-01T12:00:00Z", 1, true),
+        ],
+        unreadable: ["Nur Künstler, 2020"],
+      },
     }),
   );
   api.on("POST /api/shazam/import", (route) => route.fulfill({ json: { songs: 1 } }));
@@ -31,6 +34,8 @@ test("previews an export and takes over a selection", async ({ page, api }) => {
   await expect(
     page.getByText("In der Datei stehen 4 verschiedene Songs. 1 davon hast du schon."),
   ).toBeVisible();
+  await page.getByText("1 Zeile ohne Songtitel").click();
+  await expect(page.getByText("Nur Künstler, 2020")).toBeVisible();
   const rows = page.getByRole("list", { name: "Songs aus Shazam" }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
 

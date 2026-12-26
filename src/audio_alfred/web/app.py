@@ -183,6 +183,75 @@ def open_music_folder(cfg: Cfg) -> None:
         raise HTTPException(400, f"Der Ordner {cfg.music_dir} lässt sich nicht öffnen.") from e
 
 
+# --- Alle Einträge ------------------------------------------------------------
+
+
+def _entry(r: TrackRow) -> s.Entry:
+    return s.Entry(
+        id=r.id,
+        source=r.source,
+        artist=r.artist,
+        title=r.title or r.display(),
+        state="missing" if r.status == Status.DOWNLOADED and r.file_missing else r.status,
+        reason=explain(r.note) if r.status == Status.FAILED else r.note,
+        first_seen=r.first_seen,
+        original=r.raw.split(" | https://", 1)[0] if r.raw else None,
+        video_url=f"https://www.youtube.com/watch?v={r.youtube_id}" if r.youtube_id else None,
+        file_name=Path(r.file_path).name if r.file_path else None,
+    )
+
+
+def _can_load(row: TrackRow, original: TrackRow | None) -> bool:
+    if row.status == Status.DUPLICATE:
+        # Dasselbe Video ergäbe dieselbe Datei noch einmal.
+        return original is None or row.youtube_id is None or row.youtube_id != original.youtube_id
+    return row.status in (Status.SKIPPED, Status.FAILED) or bool(row.file_missing)
+
+
+def _entry_row(db: Database, entry_id: int) -> TrackRow:
+    row = db.track(entry_id)
+    if row is None:
+        raise HTTPException(404, "Diesen Eintrag gibt es nicht.")
+    return row
+
+
+@api.get("/entries")
+def list_entries(db: Db) -> list[s.Entry]:
+    """Wirklich alles, was je auf einer Liste stand, neueste zuerst."""
+    return [_entry(r) for r in reversed(db.tracks())]
+
+
+@api.get("/entries/{entry_id}", responses=NOT_FOUND)
+def get_entry(entry_id: int, db: Db) -> s.EntryDetail:
+    row = _entry_row(db, entry_id)
+    original = db.track(row.duplicate_of) if row.duplicate_of else None
+    return s.EntryDetail(
+        entry=_entry(row),
+        history=[s.HistoryEvent(at=at, text=text) for at, text in db.history(row.id)],
+        duplicate_of=_entry(original) if original else None,
+        duplicates=[_entry(d) for d in db.duplicates_of(row.id)],
+        can_load=_can_load(row, original),
+    )
+
+
+@api.post("/entries/{entry_id}/load", status_code=204, responses={**ERROR, **NOT_FOUND})
+def request_entry_load(entry_id: int, db: Db) -> None:
+    """Einen aussortierten, fehlgeschlagenen oder gelöschten Song beim nächsten Sync doch laden."""
+    row = _entry_row(db, entry_id)
+    if not _can_load(row, db.track(row.duplicate_of) if row.duplicate_of else None):
+        raise HTTPException(400, "Dieser Song ist schon geladen oder vorgemerkt.")
+    db.request_load(row.id)
+
+
+@api.post("/entries/{entry_id}/dismiss", status_code=204, responses={**ERROR, **NOT_FOUND})
+def dismiss_missing_file(entry_id: int, db: Db) -> None:
+    """Die Datei fehlt mit Absicht."""
+    row = _entry_row(db, entry_id)
+    if not row.file_missing:
+        raise HTTPException(400, "Die Datei dieses Songs fehlt nicht.")
+    db.mark_skipped(row.id, "Datei von dir gelöscht")
+
+
 # --- Sync --------------------------------------------------------------------
 
 
@@ -204,6 +273,7 @@ def _sync_status(state: AppState, db: Database) -> s.SyncStatus:
         review=counts.get(Status.REVIEW, 0),
         failed=counts.get(Status.FAILED, 0),
         names=len(db.name_suggestions()),
+        missing=db.count_missing_files(),
         last_result=s.SyncResult(
             downloaded=last.downloaded,
             stopped=last.stopped,
@@ -300,7 +370,7 @@ def list_review(db: Db) -> list[s.ReviewItem]:
 @api.post("/review/{song_id}/choose", responses=NOT_FOUND)
 def choose_review_candidate(song_id: int, body: s.ReviewChoice, db: Db) -> s.ReviewChoiceResult:
     row = _review_row(db, song_id)
-    return s.ReviewChoiceResult(duplicate=db.set_match(row.id, body.youtube_id, 1.0))
+    return s.ReviewChoiceResult(duplicate=db.set_match(row.id, body.youtube_id, 1.0, by_user=True))
 
 
 @api.post("/review/{song_id}/skip", status_code=204, responses=NOT_FOUND)
@@ -378,26 +448,30 @@ def check_setup(cfg: Cfg, state: State) -> list[s.Check]:
 
 
 @api.post("/shazam/preview", responses=ERROR)
-def preview_shazam_export(file: UploadFile, db: Db) -> list[s.ShazamSong]:
+def preview_shazam_export(file: UploadFile, db: Db) -> s.ShazamPreview:
     """Was in einem CSV-Export steckt. Gespeichert wird dabei nichts."""
     try:
-        songs = shazam.group_songs(shazam.parse_csv(shazam.decode(file.file.read(50_000_000))))
+        grouped = shazam.group_songs(shazam.parse_csv(shazam.decode(file.file.read(50_000_000))))
     except shazam.ShazamError as e:
         raise HTTPException(400, f"Das ist kein Shazam-Export: {e}.") from e
+    songs = [song for song in grouped if song.track.title]
     if not songs:
         raise HTTPException(400, "In der Datei stehen keine Songs.")
     have = db.all_dedup_keys()
-    return [
-        s.ShazamSong(
-            id=song.track.source_id,
-            artist=song.track.artist,
-            title=song.track.title or "",
-            count=song.count,
-            last_at=song.track.added_at,
-            known=not have.isdisjoint(dedup_keys(song.track.artist, song.track.title)),
-        )
-        for song in songs
-    ]
+    return s.ShazamPreview(
+        songs=[
+            s.ShazamSong(
+                id=song.track.source_id,
+                artist=song.track.artist,
+                title=song.track.title or "",
+                count=song.count,
+                last_at=song.track.added_at,
+                known=not have.isdisjoint(dedup_keys(song.track.artist, song.track.title)),
+            )
+            for song in songs
+        ],
+        unreadable=[song.track.raw or "" for song in grouped if not song.track.title],
+    )
 
 
 @api.post("/shazam/import")

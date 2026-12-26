@@ -23,6 +23,8 @@ them as audio files. Python package in `src/audio_alfred/`, web interface in `fr
 
 - Never decrypt Deezer streams (copy protection). Deezer only provides song information.
 - Never download a song twice and never replace files in the music folder.
+- Nothing may disappear silently. Change tracks only through the methods in `db.py`, which write the
+  history, and store entries that cannot be used as `skipped` with a reason.
 - `config.toml`, `data/` and `imports/` are private to the user and never committed.
 - Changed the API in `src/audio_alfred/web/`? Run `pnpm gen:api` and `pnpm build` in `frontend/`.
 - Network services are not reachable in tests. Fake them (see `tests/conftest.py`).

@@ -179,4 +179,9 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
    Download in Portionen (`pipeline.py`). Songs ohne Länge werden zuerst im Deezer-Katalog
    nachgeschlagen (`catalog.py`), weil ein Treffer bei YouTube Music erst mit der Länge sicher ist.
 
+6. ✅ **Transparenz:** Tabelle `events` mit dem Verlauf jedes Eintrags, geschrieben in den Methoden
+   von `db.py`, damit nichts vergessen wird. Seite „Einträge“, Prüfung auf fehlende Dateien
+   (`files.py`), Sicherung vor jedem Lauf (`backup.py`). Unlesbare Einträge werden als
+   „übersprungen“ gespeichert statt ausgelassen.
+
 Offene Aufgaben und Ideen stehen in [TODO.md](TODO.md).

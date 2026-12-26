@@ -31,6 +31,7 @@ export function AppHeader() {
           Prüfliste
           {review > 0 && <Badge>{formatNumber(review)}</Badge>}
         </NavLink>
+        <NavLink to="/eintraege">Einträge</NavLink>
         <NavLink to="/einstellungen">Einstellungen</NavLink>
       </nav>
     </header>

@@ -11,6 +11,9 @@ from pathlib import Path
 import requests
 import uvicorn
 
+from ..config import load_config
+from ..db import Database
+from ..files import check_files
 from .app import STATIC_DIR, create_app
 from .settings import ensure_config
 
@@ -44,6 +47,13 @@ def run(config_path: Path, port: int = DEFAULT_PORT, open_browser: bool = True) 
         return 1
     if ensure_config(config_path):
         print("config.toml wurde neu angelegt.")
+
+    cfg = load_config(config_path)
+    db = Database(cfg.db_path)
+    try:
+        check_files(db, cfg.music_dir)
+    finally:
+        db.close()
 
     server = uvicorn.Server(
         uvicorn.Config(create_app(config_path), host="127.0.0.1", port=port, log_level="warning")

@@ -60,6 +60,8 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 
 ## Erledigt
 
+- [x] Alles nachvollziehbar: Seite „Einträge“ mit Verlauf, Duplikate vergleichen und trotzdem laden,
+      Warnung bei fehlenden Dateien, automatische Sicherung der Datenbank
 - [x] Shazam-Import mit Vorschau und Auswahl, Songs erst bei Deezer nachschlagen, Suche und Download in
       Portionen
 - [x] Prüfliste mit Übersicht und Pfeilen durchblättern

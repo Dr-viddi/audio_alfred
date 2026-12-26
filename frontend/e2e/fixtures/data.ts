@@ -1,4 +1,5 @@
 import type {
+  Entry,
   FailedSong,
   NameSuggestion,
   ReviewItem,
@@ -39,8 +40,29 @@ export const idle: SyncStatus = {
   review: 2,
   failed: 0,
   names: 0,
+  missing: 0,
   last_result: null,
 };
+
+const entry = (id: number, title: string, state: Entry["state"], reason: string | null): Entry => ({
+  id,
+  source: id % 2 ? "youtube" : "deezer",
+  artist: "Testband",
+  title,
+  state,
+  reason,
+  first_seen: "2026-12-26T12:00:00Z",
+  original: `Testband - ${title} (Video)`,
+  video_url: `https://www.youtube.com/watch?v=${String(id).padStart(11, "0")}`,
+  file_name: state === "downloaded" ? `Testband - ${title}.opus` : null,
+});
+
+export const entries: Entry[] = [
+  entry(4, "Gelöschter Song", "missing", null),
+  entry(3, "Privates Video", "skipped", "Video nicht verfügbar"),
+  entry(2, "Erster Song", "duplicate", "gleicher Künstler und Titel"),
+  entry(1, "Erster Song", "downloaded", null),
+];
 
 export const names: NameSuggestion[] = [
   {
