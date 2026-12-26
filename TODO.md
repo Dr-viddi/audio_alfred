@@ -11,9 +11,10 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
       brauchbar, und fehlen welche?
 - [ ] Deezer-ID in den Einstellungen eintragen und die Favoriten laden. Danach prüfen, ob auf der
       Prüfliste zu viele oder zu wenige Songs landen
-- [ ] Telegram-Kanal einrichten und einen YouTube-Link vom Handy teilen
-- [ ] Einen Song aus Shazam (Android) in den Kanal teilen. Den genauen Text brauchen wir, um die
-      Erkennung zu prüfen
+- [ ] Shazam-Verlauf anfordern: shazam.com/privacy → „Download Your Data“ (dauert bis zu 30 Tage).
+      Kommt die CSV-Datei, die ersten Zeilen ansehen und in den Einstellungen importieren
+- [ ] Entscheiden, ob Telegram gebraucht wird. Lohnt sich nur für neue Shazams und Links von
+      Freunden. Wenn ja: Kanal einrichten und einen Song aus Shazam teilen, um den Text zu prüfen
 
 ## Ideen
 

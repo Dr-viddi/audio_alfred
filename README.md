@@ -118,8 +118,15 @@ die Sitzung beenden. Das Tool liest nur den eingetragenen Kanal.
 
 ## Shazam-Verlauf importieren (optional)
 
-CSV-Dateien aus dem Shazam-Datenexport (z. B. `SyncedShazams.csv`) in den Ordner
-`imports\shazam\` legen. Bei jedem Sync werden nur neue Einträge übernommen.
+1. In der Shazam-App nachsehen, ob du angemeldet bist (unter Android mit Google-Konto oder
+   E-Mail). Nur dann ist deine Liste bei Shazam gespeichert.
+2. Auf <https://www.shazam.com/privacy> **Download Your Data** wählen, mit demselben Konto anmelden
+   und eine E-Mail-Adresse angeben. Die Daten kommen per E-Mail, das kann bis zu 30 Tage dauern.
+3. Das Archiv entpacken und die CSV-Datei (z. B. `SyncedShazams.csv`) in der Oberfläche unter
+   **Einstellungen → Shazam-Verlauf** auswählen. Danach „Neue Songs holen“.
+
+Die Datei ist eine Momentaufnahme. Neue Shazams kommen über Telegram dazu, oder du likest sie bei
+Deezer.
 
 ## Befehle
 
