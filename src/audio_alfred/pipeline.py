@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Protocol
 
+from .catalog import LookupFn
 from .config import Config
 from .db import Candidate, Database, TrackRow
 from .downloader import MAX_ATTEMPTS, Downloader, Event, Summary
 from .matcher import MatchOutcome, MatchSummary, SearchFn, match_all
-from .models import Source
-from .names import LookupFn, NamesSummary, check_names
+from .models import Source, Status
+from .names import NamesSummary, check_names
+
+
+BATCH_SIZE = 50  # so viele Songs suchen, dann erst einmal laden
 
 
 class Listener(Protocol):
@@ -43,22 +48,9 @@ def load_songs(
 ) -> None:
     """Fehlende Songs bei YouTube Music suchen und laden, vorher und nachher Namen prüfen.
 
-    Stellt sich beim Laden heraus, dass ein Video nicht mehr verfügbar ist, wird noch im
-    selben Lauf Ersatz gesucht. Ist auch der Ersatz weg, geht es erst beim nächsten Lauf weiter.
+    Gesucht und geladen wird in Portionen, damit auch bei Tausenden Songs bald die ersten da
+    sind. limit begrenzt, wie viele Songs dieser Lauf zu laden anfängt.
     """
-
-    def match(rows: list[TrackRow], replacements: int) -> None:
-        if rows and not should_stop():
-            listener.matching(rows, replacements)
-            listener.match_done(match_all(db, rows, search(), listener.matched, sleep, should_stop))
-
-    def download(rows: list[TrackRow]) -> Summary:
-        if not rows or should_stop():
-            return Summary()
-        listener.downloading(rows)
-        summary = Downloader(cfg, db, sleep).run(rows, listener.download_event, should_stop)
-        listener.download_done(summary)
-        return summary
 
     def check() -> bool:
         if should_stop() or not db.unchecked_names():
@@ -68,27 +60,81 @@ def load_songs(
         return summary.error is None
 
     reachable = check()
-    _match_and_load(db, match, download, only, limit)
+    run = _Run(cfg, db, search, lookup, listener, only, limit, sleep, should_stop)
+    while not should_stop() and run.next_batch():
+        pass
     if reachable:
         check()  # die gerade geladenen
 
 
-def _match_and_load(
-    db: Database,
-    match: Callable[[list[TrackRow], int], None],
-    download: Callable[[list[TrackRow]], Summary],
-    only: set[Source] | None,
-    limit: int | None,
-) -> None:
-    gone = db.pending_replacements(only)[:limit]
-    match((gone + db.pending_matches(only))[:limit], len(gone))
-    first = download(db.pending_downloads(MAX_ATTEMPTS, only, limit))
-    if first.aborted:
-        return
+@dataclass
+class _Run:
+    """Ein Durchgang durch alle offenen Songs, eine Portion nach der anderen."""
 
-    tried = {row.id for row in gone}
-    gone = [row for row in db.pending_replacements(only) if row.id not in tried]
-    unmatched = [row for row in db.pending_matches(only) if row.id in first.promoted]
-    match(gone + unmatched, len(gone))
-    again = {row.id for row in gone} | first.promoted
-    download([row for row in db.pending_downloads(MAX_ATTEMPTS, only) if row.id in again])
+    cfg: Config
+    db: Database
+    search: Callable[[], SearchFn]
+    lookup: LookupFn
+    listener: Listener
+    only: set[Source] | None
+    limit: int | None
+    sleep: Callable[[float], None]
+    should_stop: Callable[[], bool]
+
+    begun: set[int] = field(default_factory=set)  # Songs, die auf das Limit angerechnet sind
+    searched: set[int] = field(default_factory=set)  # jeder Song wird pro Lauf einmal gesucht …
+    loaded: set[int] = field(default_factory=set)  # … und jedes Video einmal versucht
+    can_search: bool = True
+
+    def next_batch(self) -> bool:
+        """False, wenn nichts mehr zu tun ist oder YouTube nicht mitspielt."""
+        searching = self._to_search()
+        if searching:
+            self._match(searching)
+        loading = self._within_limit(self._ready(), 0)
+        self.begun |= {row.id for row in loading}
+        aborted = bool(loading) and self._download(loading)
+        return not aborted and bool(searching or loading)
+
+    def _ready(self) -> list[TrackRow]:
+        pending = self.db.pending_downloads(MAX_ATTEMPTS, self.only)
+        return [row for row in pending if row.id not in self.loaded]
+
+    def _to_search(self) -> list[TrackRow]:
+        if not self.can_search:
+            return []
+        rows = self.db.pending_replacements(self.only) + self.db.pending_matches(self.only)
+        rows = [row for row in rows if row.id not in self.searched]
+        # Nicht mehr suchen, als das Limit noch zu laden erlaubt
+        ready = sum(row.id not in self.begun for row in self._ready())
+        return self._within_limit(rows, ready)[:BATCH_SIZE]
+
+    def _within_limit(self, rows: list[TrackRow], reserved: int) -> list[TrackRow]:
+        """Angefangene Songs werden immer zu Ende gebracht, neue nur bis zum Limit begonnen."""
+        if self.limit is None:
+            return rows
+        free = max(0, self.limit - len(self.begun) - reserved)
+        new = [row.id for row in rows if row.id not in self.begun][:free]
+        return [row for row in rows if row.id in self.begun or row.id in new]
+
+    def _match(self, rows: list[TrackRow]) -> None:
+        replacements = sum(row.status == Status.FAILED for row in rows)
+        self.listener.matching(rows, replacements)
+        summary = match_all(
+            self.db, rows, self.search(), self.listener.matched, self.sleep, self.should_stop, self.lookup
+        )
+        self.listener.match_done(summary)
+        ids = {row.id for row in rows}
+        self.searched |= ids
+        self.loaded -= ids  # Ersatz gefunden: Das neue Video wurde noch nicht versucht
+        self.can_search = not summary.aborted
+
+    def _download(self, rows: list[TrackRow]) -> bool:
+        """True, wenn der Lauf hier enden muss."""
+        self.listener.downloading(rows)
+        loader = Downloader(self.cfg, self.db, self.sleep, self.lookup)
+        summary = loader.run(rows, self.listener.download_event, self.should_stop)
+        self.listener.download_done(summary)
+        self.loaded |= {row.id for row in rows}
+        self.begun |= summary.promoted  # springt für einen angefangenen Song ein
+        return summary.aborted is not None

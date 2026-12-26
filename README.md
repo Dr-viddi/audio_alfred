@@ -76,6 +76,10 @@ Prüfliste durch und änderst die Einstellungen, auch Deezer und Telegram.
   der nächste Lauf macht dort weiter.
 - Geladen wird zuerst ohne dein YouTube-Konto. Nur wenn YouTube es verlangt (z. B. bei
   Altersbeschränkung), werden die Firefox-Cookies benutzt.
+- Gesucht und geladen wird in Portionen von 50 Songs. So kommen auch bei langen Listen bald die ersten.
+- Von Shazam und aus Textnachrichten kennt Alfred nur Künstler und Titel. Länge, Album und Cover
+  schlägt er erst im Deezer-Katalog nach (ohne Anmeldung). Neue YouTube-Songs bekommen von dort
+  auch ihr Album.
 - Songs von Deezer, Shazam oder als Text werden bei **YouTube Music** gesucht. Nur eindeutige
   Treffer (Künstler, Titel, Länge und Fassung passen) werden automatisch geladen. Alles andere
   kommt auf die **Prüfliste**: `uv run alfred review` zeigt dir Vorschläge zur Auswahl.
@@ -123,7 +127,9 @@ die Sitzung beenden. Das Tool liest nur den eingetragenen Kanal.
 2. Auf <https://www.shazam.com/privacy> **Download Your Data** wählen, mit demselben Konto anmelden
    und eine E-Mail-Adresse angeben. Die Daten kommen per E-Mail, das kann bis zu 30 Tage dauern.
 3. Das Archiv entpacken und die CSV-Datei (z. B. `SyncedShazams.csv`) in der Oberfläche unter
-   **Einstellungen → Shazam-Verlauf** auswählen. Danach „Neue Songs holen“.
+   **Einstellungen → Shazam-Verlauf → Importieren** auswählen. Alfred zeigt, was drinsteht und was
+   du schon hast. Du wählst Jahre aus, wie oft ein Song mindestens erkannt wurde, oder hakst einzelne
+   ab. Erst nach „vormerken“ und „Neue Songs holen“ wird geladen.
 
 Die Datei ist eine Momentaufnahme. Neue Shazams kommen über Telegram dazu, oder du likest sie bei
 Deezer.

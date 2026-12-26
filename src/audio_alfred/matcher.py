@@ -13,10 +13,13 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+import requests
 from rapidfuzz import fuzz
 
+from .catalog import CatalogHit, LookupFn
 from .db import Candidate, Database, TrackRow
 from .models import Status
+from .sources.deezer import DeezerError
 from .text import fold, normalize_title, parse_video_title, primary_artist, version_words
 
 log = logging.getLogger(__name__)
@@ -161,6 +164,23 @@ def _candidate(hit: dict) -> Candidate | None:
     )
 
 
+def find_in_catalog(
+    lookup: LookupFn, artist: str, title: str, duration: int | None = None
+) -> CatalogHit | None:
+    """Genau diese Aufnahme im Deezer-Katalog: gleicher Künstler, Titel und gleiche Fassung."""
+    query = f"{primary_artist(artist)} {_ANY_BRACKET.sub('', title)}"
+    for hit in lookup(query):
+        close = duration is None or hit.duration is None or abs(duration - hit.duration) <= 5
+        if (
+            close
+            and artist_similarity(artist, [hit.artist]) >= 0.9
+            and title_similarity(title, hit.title, False) >= 0.9
+            and version_words(title) == version_words(hit.title)
+        ):
+            return hit
+    return None
+
+
 def find_candidates(
     search: SearchFn, artist: str | None, title: str, duration: int | None, exclude: Iterable[str] = ()
 ) -> tuple[list[Candidate], bool]:
@@ -186,6 +206,14 @@ def find_candidates(
     return best, bool(ranked and ranked[0][1])
 
 
+def _look_up(lookup: LookupFn, row: TrackRow) -> CatalogHit | None:
+    try:
+        return find_in_catalog(lookup, row.artist or "", row.title or "")
+    except (requests.RequestException, DeezerError, ValueError) as e:
+        log.info("Deezer kennt %s nicht oder antwortet nicht: %s", row.display(), e)
+        return None  # es geht auch ohne, nur vorsichtiger
+
+
 # --- Ablauf ------------------------------------------------------------------
 
 
@@ -196,13 +224,27 @@ def match_all(
     on_result: Callable[[int, int, TrackRow, MatchOutcome | None, Candidate | None], None],
     sleep: Callable[[float], None] = time.sleep,
     should_stop: Callable[[], bool] = lambda: False,
+    lookup: LookupFn | None = None,
 ) -> MatchSummary:
-    """Alle Songs nacheinander suchen. Der Stand wird nach jedem Song gespeichert."""
+    """Alle Songs nacheinander suchen. Der Stand wird nach jedem Song gespeichert.
+
+    Von Shazam und aus Textnachrichten kennen wir nur Künstler und Titel. Mit lookup kommen
+    Länge, Album und Cover aus dem Deezer-Katalog dazu. Erst mit der Länge lässt sich ein
+    Treffer bei YouTube Music sicher beurteilen.
+    """
     summary = MatchSummary()
     in_a_row = 0
     for i, row in enumerate(rows, 1):
         if should_stop():
             break
+        if lookup and row.duration is None and row.artist and row.title:
+            hit = _look_up(lookup, row)
+            if hit:
+                if db.add_catalog_info(row.id, hit):
+                    summary.counts[MatchOutcome.DUPLICATE] = summary.get(MatchOutcome.DUPLICATE) + 1
+                    on_result(i, len(rows), row, MatchOutcome.DUPLICATE, None)
+                    continue
+                row = db.track(row.id) or row
         try:
             candidates, certain = (
                 find_candidates(search, row.artist, row.title, row.duration, db.dead_video_ids())

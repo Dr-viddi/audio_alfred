@@ -163,5 +163,20 @@ class TelegramLoginResult(BaseModel):
     state: Literal["ready", "password_needed"]
 
 
+class ShazamSong(BaseModel):
+    """Ein Song aus dem Shazam-Export, mehrfach erkannte zusammengefasst."""
+
+    id: Annotated[str, Field(min_length=1)]
+    artist: str | None
+    title: Annotated[str, Field(min_length=1)]
+    count: Annotated[int, Field(ge=1)]  # wie oft erkannt
+    last_at: datetime | None  # zuletzt erkannt
+    known: bool  # schon geladen oder vorgemerkt
+
+
+class ShazamSelection(BaseModel):
+    songs: list[ShazamSong]
+
+
 class ShazamImport(BaseModel):
-    songs: int
+    songs: int  # neu vorgemerkt

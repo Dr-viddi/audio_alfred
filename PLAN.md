@@ -175,4 +175,8 @@ Ablauf: Code pushen → auf Windows `git pull` und starten → Ausgabe zurückme
    Außerdem Künstler und Titel korrigieren. Vertauschte Namen findet `names.py` über den
    Deezer-Katalog; Vorschläge werden nie ohne Bestätigung übernommen, weil Cover oft mehrdeutig sind.
 
+5. ✅ **Große Listen** (Shazam mit rund 3900 Songs): Vorschau mit Auswahl vor dem Import, Suche und
+   Download in Portionen (`pipeline.py`). Songs ohne Länge werden zuerst im Deezer-Katalog
+   nachgeschlagen (`catalog.py`), weil ein Treffer bei YouTube Music erst mit der Länge sicher ist.
+
 Offene Aufgaben und Ideen stehen in [TODO.md](TODO.md).

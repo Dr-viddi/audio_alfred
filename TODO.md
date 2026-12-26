@@ -12,8 +12,8 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 - [ ] Deezer-ID in den Einstellungen eintragen und die Favoriten laden. Danach prüfen, ob auf der
       Prüfliste zu viele oder zu wenige Songs landen
 - [ ] Shazam-Verlauf: am 26.12.2026 angefordert, die E-Mail kommt bis spätestens 25.01.2027. Dann die
-      ersten Zeilen der CSV-Datei ansehen und importieren. Es sind 3905 Songs, also vorher
-      entscheiden, ob alle oder nur ein Teil geladen werden
+      ersten Zeilen der CSV-Datei ansehen (Aufbau noch unbekannt) und unter Einstellungen →
+      Shazam-Verlauf auswählen, was von den 3905 Einträgen geladen wird
 - [ ] Entscheiden, ob Telegram gebraucht wird. Lohnt sich nur für neue Shazams und Links von
       Freunden. Wenn ja: Kanal einrichten und einen Song aus Shazam teilen, um den Text zu prüfen
 
@@ -23,6 +23,8 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 - [ ] Links zu ganzen YouTube-Playlists und Deezer-Alben unterstützen
 - [ ] MP3-Kopien fürs Auto oder ältere Geräte (Originale bleiben)
 - [ ] Einheitliche Lautstärke (ReplayGain)
+- [ ] Album und Albumcover für die schon geladenen YouTube-Songs ergänzen. Neue bekommen sie
+      automatisch aus dem Deezer-Katalog
 - [ ] Beste Quelle je Song finden: Was ist besser, YouTube oder YouTube Music?
   - Abgleichen, welcher Song wo vorhanden ist, und bei Musikvideos wahlweise die Studiofassung laden
   - Eventuell zuerst bei Deezer suchen (saubere Songinfos: Künstler, Titel, Album, Länge), dann damit
@@ -58,6 +60,8 @@ Warum etwas so gebaut ist, steht in [PLAN.md](PLAN.md).
 
 ## Erledigt
 
+- [x] Shazam-Import mit Vorschau und Auswahl, Songs erst bei Deezer nachschlagen, Suche und Download in
+      Portionen
 - [x] Prüfliste mit Übersicht und Pfeilen durchblättern
 - [x] In der App zeigen, von welcher Liste ein Song ist und dass die Musik von YouTube kommt
 - [x] Künstler und Titel in der App korrigieren, mit Vorschlägen für vertauschte Namen und

@@ -105,3 +105,97 @@ def test_failures_from_older_versions_are_picked_up(tmp_path):
     assert [r.title for r in db.pending_replacements()] == ["Take Me Or Leave Me"]
     assert [r.title for r in db.pending_downloads(3)] == ["Serverfehler"]
     db.close()
+
+
+@needs_ffmpeg
+def test_large_lists_are_searched_and_loaded_in_batches(cfg, db, youtube, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("audio_alfred.pipeline.BATCH_SIZE", 2)
+    order = []
+    for n in range(5):
+        db.add_track(Track(Source.DEEZER, str(n), artist="A", title=f"Lied {n}x{n}", duration=200, deezer_id=str(n)))
+        youtube[f"{n:011d}"] = {"title": "egal"}
+
+    def search(query, kind):
+        order.append("suchen")
+        n = int(query[-1])
+        return [song(f"{n:011d}", "A", f"Lied {n}x{n}", 200)] if kind == "songs" else []
+
+    class Recorder(ConsoleListener):
+        def downloading(self, rows):
+            order.append(f"laden {len(rows)}")
+
+    load_songs(cfg, db, lambda: search, lambda _q: [], Recorder(cfg.music_dir), sleep=lambda _s: None)
+    assert order == ["suchen"] * 2 + ["laden 2"] + ["suchen"] * 2 + ["laden 2"] + ["suchen", "laden 1"]
+    assert all(r.status == Status.DOWNLOADED for r in db.tracks())
+
+
+def test_search_outage_stops_searching(cfg, db):  # noqa: F811
+    for n in range(8):
+        db.add_track(Track(Source.DEEZER, str(n), artist="A", title=f"Lied {n}x{n}", duration=200, deezer_id=str(n)))
+    calls = []
+
+    def offline(_query, _kind):
+        calls.append(1)
+        raise ConnectionError("offline")
+
+    load_songs(cfg, db, lambda: offline, lambda _q: [], ConsoleListener(cfg.music_dir), sleep=lambda _s: None)
+    assert len(calls) == 3 and len(db.pending_matches()) == 8
+
+
+def shazam(db, title, artist="Peter Fox"):  # noqa: F811
+    db.add_track(Track(Source.SHAZAM, f"song:{title}", artist=artist, title=title))
+    return db.tracks()[-1]
+
+
+def test_catalog_makes_songs_without_length_certain(cfg, db):  # noqa: F811
+    from audio_alfred.catalog import CatalogHit
+    from audio_alfred.matcher import match_all
+
+    shazam(db, "Haus am See")
+    shazam(db, "Haus am See (Live)")
+    shazam(db, "Unbekannt")
+    catalog = [CatalogHit("Peter Fox", "Haus am See", "Stadtaffe", 216, "77", "https://cdn/c.jpg"),
+               CatalogHit("Peter Fox", "Haus am See (Live)", "Live", 250, "78")]
+    hits = [song("remixremixr", "Peter Fox", "Haus am See", 340), song("originalori", "Peter Fox", "Haus am See", 217),
+            song("liveliveliv", "Peter Fox", "Haus am See (Live)", 251)]
+    queries = []
+
+    def lookup(query):
+        queries.append(query)
+        return catalog if "Haus" in query else []
+
+    match_all(db, db.pending_matches(), lambda q, k: hits if k == "songs" and "Haus" in q else [],
+              lambda *_: None, sleep=lambda _s: None, lookup=lookup)
+    studio, live, unknown = db.tracks()
+    assert (studio.youtube_id, studio.album, studio.duration) == ("originalori", "Stadtaffe", 216)
+    assert (live.youtube_id, live.album) == ("liveliveliv", "Live")
+    assert (unknown.status, unknown.album) == (Status.REVIEW, None)
+    assert queries == ["Peter Fox Haus am See", "Peter Fox Haus am See", "Peter Fox Unbekannt"]
+
+
+def test_catalog_finds_duplicates_of_deezer_favourites(db):  # noqa: F811
+    from audio_alfred.catalog import CatalogHit
+    from audio_alfred.matcher import MatchOutcome, match_all
+
+    db.add_track(Track(Source.DEEZER, "77", artist="Peter Fox", title="Haus am See - Radio Edit", deezer_id="77"))
+    row = shazam(db, "Haus am See")
+    seen = []
+    match_all(db, [row], lambda *_: [], lambda _i, _n, _r, outcome, _b: seen.append(outcome),
+              sleep=lambda _s: None, lookup=lambda _q: [CatalogHit("Peter Fox", "Haus am See", None, 216, "77")])
+    assert seen == [MatchOutcome.DUPLICATE] and db.track(row.id).status == Status.DUPLICATE
+
+
+@needs_ffmpeg
+def test_youtube_songs_get_album_from_the_catalog(cfg, db, youtube):  # noqa: F811
+    import mutagen
+
+    from audio_alfred.catalog import CatalogHit
+
+    add(db, ID_A, "Peter Fox", "Haus am See")
+    add(db, ID_B, "Peter Fox", "Haus am See (Live)")
+    youtube[ID_A] = {"title": "Peter Fox - Haus am See (Official Video)", "duration": 217}
+    youtube[ID_B] = {"title": "Peter Fox - Haus am See (Live)", "duration": 217}
+    load_songs(cfg, db, lambda: lambda q, k: [], lambda _q: [CatalogHit("Peter Fox", "Haus am See", "Stadtaffe", 216)],
+               ConsoleListener(cfg.music_dir), sleep=lambda _s: None)
+    assert mutagen.File(cfg.music_dir / "Peter Fox - Haus am See.opus")["album"] == ["Stadtaffe"]
+    assert "album" not in mutagen.File(cfg.music_dir / "Peter Fox - Haus am See (Live).opus")

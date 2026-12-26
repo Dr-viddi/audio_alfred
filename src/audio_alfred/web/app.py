@@ -18,21 +18,21 @@ from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from ..catalog import deezer_lookup
 from ..check import run_checks
 from ..config import Config, load_config
-from ..db import Candidate, Database, TrackRow
+from ..db import AddResult, Candidate, Database, TrackRow
 from ..downloader import MAX_ATTEMPTS
 from ..failures import explain
 from ..library import RenameError, rename_song
 from ..links import LinkKind, parse_message
 from ..matcher import SearchFn, differences, find_candidates, ytmusic_search
-from ..models import Source, Status
-from ..names import deezer_lookup
+from ..models import Source, Status, Track
 from ..net import make_session
 from ..resolvers import Resolver
 from ..sources import shazam, telegram
 from ..tagger import read_cover
-from ..text import split_artist_title
+from ..text import dedup_keys, split_artist_title
 from . import schemas as s
 from .jobs import SyncJob
 from .settings import update_config
@@ -377,19 +377,40 @@ def check_setup(cfg: Cfg, state: State) -> list[s.Check]:
     return [s.Check(name=r.name, state=states[r.ok], message=r.message) for r in run_checks(cfg, state.session)]
 
 
-@api.post("/shazam", responses=ERROR)
-def import_shazam_history(file: UploadFile, cfg: Cfg) -> s.ShazamImport:
-    """CSV-Export übernehmen. Erfasst werden die Songs beim nächsten Sync."""
-    raw = file.file.read(20_000_000)
+@api.post("/shazam/preview", responses=ERROR)
+def preview_shazam_export(file: UploadFile, db: Db) -> list[s.ShazamSong]:
+    """Was in einem CSV-Export steckt. Gespeichert wird dabei nichts."""
     try:
-        tracks = shazam.parse_csv(shazam.decode(raw))
+        songs = shazam.group_songs(shazam.parse_csv(shazam.decode(file.file.read(50_000_000))))
     except shazam.ShazamError as e:
         raise HTTPException(400, f"Das ist kein Shazam-Export: {e}.") from e
-    if not tracks:
+    if not songs:
         raise HTTPException(400, "In der Datei stehen keine Songs.")
-    cfg.shazam.import_dir.mkdir(parents=True, exist_ok=True)
-    (cfg.shazam.import_dir / "shazam-import.csv").write_bytes(raw)
-    return s.ShazamImport(songs=len(tracks))
+    have = db.all_dedup_keys()
+    return [
+        s.ShazamSong(
+            id=song.track.source_id,
+            artist=song.track.artist,
+            title=song.track.title or "",
+            count=song.count,
+            last_at=song.track.added_at,
+            known=not have.isdisjoint(dedup_keys(song.track.artist, song.track.title)),
+        )
+        for song in songs
+    ]
+
+
+@api.post("/shazam/import")
+def import_shazam_songs(body: s.ShazamSelection, db: Db) -> s.ShazamImport:
+    """Ausgewählte Songs vormerken. Geladen werden sie beim nächsten Sync."""
+    with db.transaction():
+        results = [
+            db.add_track(
+                Track(Source.SHAZAM, song.id, artist=song.artist, title=song.title, added_at=song.last_at)
+            )
+            for song in body.songs
+        ]
+    return s.ShazamImport(songs=results.count(AddResult.NEW))
 
 
 @api.post("/telegram/code", responses=ERROR)

@@ -14,15 +14,13 @@ from dataclasses import dataclass
 
 import requests
 
+from .catalog import LookupFn
 from .db import Database, TrackRow
 from .matcher import artist_similarity, title_similarity
 from .sources import deezer
 from .text import fold, normalize_title, primary_artist, strip_noise
 
 log = logging.getLogger(__name__)
-
-Hit = tuple[str, str]  # (Künstler, Titel)
-LookupFn = Callable[[str], list[Hit]]  # Deezer-Suchtext → Treffer
 
 MAX_ERRORS = 3
 PAUSE = 0.1  # Deezer erlaubt 50 Anfragen in 5 Sekunden
@@ -44,18 +42,6 @@ class NamesSummary:
     checked: int = 0
     suspicious: int = 0
     error: str | None = None
-
-
-def deezer_lookup(session: requests.Session) -> LookupFn:
-    def lookup(query: str) -> list[Hit]:
-        data = deezer.get_json(session, f"{deezer.API}/search", {"q": query, "limit": 50})
-        return [
-            (item["artist"]["name"], item["title"])
-            for item in data.get("data", [])
-            if item.get("title") and (item.get("artist") or {}).get("name")
-        ]
-
-    return lookup
 
 
 def _plain(text: str) -> str:
@@ -91,12 +77,12 @@ def find_swapped(artist: str, title: str, lookup: LookupFn, known_artists: dict[
         return build_suggestion(artist, title, right)
 
     hits = lookup(f"{left} {right}")
-    if any(artist_similarity(artist, [a]) >= 0.8 and _same_song(title, t) for a, t in hits):
+    if any(artist_similarity(artist, [h.artist]) >= 0.8 and _same_song(title, h.title) for h in hits):
         return None  # so herum bekannt
     hits += lookup(f'track:"{left.replace(chr(34), "")}"')
-    for hit_artist, hit_title in hits:
-        if _same_song(artist, hit_title) and _mentions(title, hit_artist):
-            return build_suggestion(artist, title, hit_artist)
+    for hit in hits:
+        if _same_song(artist, hit.title) and _mentions(title, hit.artist):
+            return build_suggestion(artist, title, hit.artist)
     return None
 
 

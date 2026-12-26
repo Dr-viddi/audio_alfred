@@ -299,11 +299,35 @@ def test_windows_paths_survive(config_path):
     assert tomllib.loads(text)["general"]["music_dir"] == r"D:\neu\Musik"
 
 
-def test_shazam_import(client, tmp_path):
-    good = client.post("/api/shazam", files={"file": ("../böse.csv", "title,artist\nHalo,Beyoncé\n")})
-    assert good.json() == {"songs": 1}
-    assert [p.name for p in (tmp_path / "imports" / "shazam").iterdir()] == ["shazam-import.csv"]
-    assert client.post("/api/shazam", files={"file": ("x.csv", "a,b\n1,2\n")}).status_code == 400
+def test_shazam_preview_and_import(client, db):
+    db.add_track(youtube_track("aaaaaaaaaaa", "Beyoncé", "Halo"))
+    csv = ("Shazam Library\nIndex,TagTime,Title,Artist,URL,TrackKey\n"
+           "1,2019-05-01,Halo,Beyoncé,,1\n2,2021-01-01,Leiser,LEA,,2\n3,2023-07-01,LEISER,Lea,,2\n"
+           "4,,Ohne Datum,Band,,3\n")
+    songs = client.post("/api/shazam/preview", files={"file": ("x.csv", csv)}).json()
+    assert [(x["title"], x["count"], (x["last_at"] or "")[:10], x["known"]) for x in songs] == [
+        ("Leiser", 2, "2023-07-01", False), ("Halo", 1, "2019-05-01", True), ("Ohne Datum", 1, "", False)]
+    assert len(db.tracks()) == 1  # die Vorschau speichert nichts
+
+    assert client.post("/api/shazam/import", json={"songs": songs[:1]}).json() == {"songs": 1}
+    (row,) = db.tracks(source="shazam")
+    assert (row.artist, row.title, row.status) == ("LEA", "Leiser", "new")
+    # Ein späterer Export mit denselben Songs bringt nichts doppelt.
+    again = client.post("/api/shazam/preview", files={"file": ("x.csv", csv)}).json()
+    assert [x["known"] for x in again] == [True, True, False]
+    assert client.post("/api/shazam/import", json={"songs": again[:1]}).json() == {"songs": 0}
+    assert client.post("/api/shazam/preview", files={"file": ("x.csv", "a,b\n1,2\n")}).status_code == 400
+
+
+def test_large_shazam_import_is_fast(client, db):
+    import time
+
+    rows = "\n".join(f"{n},2020-01-{n % 28 + 1:02d},Lied {n}x{n},Band {n % 400},,{n}" for n in range(3905))
+    start = time.monotonic()
+    songs = client.post("/api/shazam/preview", files={
+        "file": ("x.csv", "Index,TagTime,Title,Artist,URL,TrackKey\n" + rows)}).json()
+    assert client.post("/api/shazam/import", json={"songs": songs}).json() == {"songs": 3905}
+    assert time.monotonic() - start < 10
 
 
 def test_telegram_login(client, monkeypatch, tmp_path):

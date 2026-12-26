@@ -9,13 +9,14 @@ import sys
 from pathlib import Path
 
 from . import __version__
+from .catalog import deezer_lookup
 from .config import DEFAULT_CONFIG_NAME, Config, ConfigError, load_config
 from .db import AddResult, Candidate, Database, TrackRow
 from .downloader import MAX_ATTEMPTS, Event, Outcome, SetupError, Summary
 from .lock import sync_lock
 from .matcher import MatchOutcome, MatchSummary, ytmusic_search
 from .models import SOURCE_LABELS, STATUS_LABELS, Source, Status
-from .names import NamesSummary, deezer_lookup
+from .names import NamesSummary
 from .net import make_session
 from .pipeline import load_songs
 from .sync import SourceReport, run_sync

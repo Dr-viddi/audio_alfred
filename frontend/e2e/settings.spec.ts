@@ -62,17 +62,6 @@ test("connects Telegram with code and password", async ({ page, api }) => {
   ]);
 });
 
-test("imports a Shazam export", async ({ page, api }) => {
-  api.on("POST /api/shazam", (route) => route.fulfill({ json: { songs: 12 } }));
-  await page.goto("/einstellungen");
-  await page.getByLabel("CSV-Datei von Shazam").setInputFiles({
-    name: "shazam.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from("title,artist\nSong,Band\n"),
-  });
-  await expect(page.getByText("12 Songs übernommen.")).toBeVisible();
-});
-
 test("checks the setup only on request", async ({ page, api }) => {
   let checks = 0;
   api.on("GET /api/checks", (route) => {

@@ -5,9 +5,9 @@ export type ClientOptions = {
 };
 
 /**
- * Body_import_shazam_history
+ * Body_preview_shazam_export
  */
-export type BodyImportShazamHistory = {
+export type BodyPreviewShazamExport = {
     /**
      * File
      */
@@ -258,6 +258,48 @@ export type ShazamImport = {
      * Songs
      */
     songs: number;
+};
+
+/**
+ * ShazamSelection
+ */
+export type ShazamSelection = {
+    /**
+     * Songs
+     */
+    songs: Array<ShazamSong>;
+};
+
+/**
+ * ShazamSong
+ *
+ * Ein Song aus dem Shazam-Export, mehrfach erkannte zusammengefasst.
+ */
+export type ShazamSong = {
+    /**
+     * Id
+     */
+    id: string;
+    /**
+     * Artist
+     */
+    artist: string | null;
+    /**
+     * Title
+     */
+    title: string;
+    /**
+     * Count
+     */
+    count: number;
+    /**
+     * Last At
+     */
+    last_at: string | null;
+    /**
+     * Known
+     */
+    known: boolean;
 };
 
 /**
@@ -967,14 +1009,14 @@ export type CheckSetupResponses = {
 
 export type CheckSetupResponse = CheckSetupResponses[keyof CheckSetupResponses];
 
-export type ImportShazamHistoryData = {
-    body: BodyImportShazamHistory;
+export type PreviewShazamExportData = {
+    body: BodyPreviewShazamExport;
     path?: never;
     query?: never;
-    url: '/api/shazam';
+    url: '/api/shazam/preview';
 };
 
-export type ImportShazamHistoryErrors = {
+export type PreviewShazamExportErrors = {
     /**
      * Bad Request
      */
@@ -985,16 +1027,43 @@ export type ImportShazamHistoryErrors = {
     422: HttpValidationError;
 };
 
-export type ImportShazamHistoryError = ImportShazamHistoryErrors[keyof ImportShazamHistoryErrors];
+export type PreviewShazamExportError = PreviewShazamExportErrors[keyof PreviewShazamExportErrors];
 
-export type ImportShazamHistoryResponses = {
+export type PreviewShazamExportResponses = {
+    /**
+     * Response Preview Shazam Export
+     *
+     * Successful Response
+     */
+    200: Array<ShazamSong>;
+};
+
+export type PreviewShazamExportResponse = PreviewShazamExportResponses[keyof PreviewShazamExportResponses];
+
+export type ImportShazamSongsData = {
+    body: ShazamSelection;
+    path?: never;
+    query?: never;
+    url: '/api/shazam/import';
+};
+
+export type ImportShazamSongsErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ImportShazamSongsError = ImportShazamSongsErrors[keyof ImportShazamSongsErrors];
+
+export type ImportShazamSongsResponses = {
     /**
      * Successful Response
      */
     200: ShazamImport;
 };
 
-export type ImportShazamHistoryResponse = ImportShazamHistoryResponses[keyof ImportShazamHistoryResponses];
+export type ImportShazamSongsResponse = ImportShazamSongsResponses[keyof ImportShazamSongsResponses];
 
 export type RequestTelegramCodeData = {
     body: TelegramCodeRequest;

@@ -14,6 +14,7 @@ import { Route as EinstellungenRouteImport } from './routes/einstellungen'
 import { Route as FehlgeschlagenRouteImport } from './routes/fehlgeschlagen'
 import { Route as NamenRouteImport } from './routes/namen'
 import { Route as PrueflisteRouteImport } from './routes/pruefliste'
+import { Route as ShazamRouteImport } from './routes/shazam'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -40,6 +41,11 @@ const PrueflisteRoute = PrueflisteRouteImport.update({
   path: '/pruefliste',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShazamRoute = ShazamRouteImport.update({
+  id: '/shazam',
+  path: '/shazam',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -47,6 +53,7 @@ export interface FileRoutesByFullPath {
   '/fehlgeschlagen': typeof FehlgeschlagenRoute
   '/namen': typeof NamenRoute
   '/pruefliste': typeof PrueflisteRoute
+  '/shazam': typeof ShazamRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -54,6 +61,7 @@ export interface FileRoutesByTo {
   '/fehlgeschlagen': typeof FehlgeschlagenRoute
   '/namen': typeof NamenRoute
   '/pruefliste': typeof PrueflisteRoute
+  '/shazam': typeof ShazamRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -62,13 +70,25 @@ export interface FileRoutesById {
   '/fehlgeschlagen': typeof FehlgeschlagenRoute
   '/namen': typeof NamenRoute
   '/pruefliste': typeof PrueflisteRoute
+  '/shazam': typeof ShazamRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/einstellungen' | '/fehlgeschlagen' | '/namen' | '/pruefliste'
+    | '/'
+    | '/einstellungen'
+    | '/fehlgeschlagen'
+    | '/namen'
+    | '/pruefliste'
+    | '/shazam'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/einstellungen' | '/fehlgeschlagen' | '/namen' | '/pruefliste'
+  to:
+    | '/'
+    | '/einstellungen'
+    | '/fehlgeschlagen'
+    | '/namen'
+    | '/pruefliste'
+    | '/shazam'
   id:
     | '__root__'
     | '/'
@@ -76,6 +96,7 @@ export interface FileRouteTypes {
     | '/fehlgeschlagen'
     | '/namen'
     | '/pruefliste'
+    | '/shazam'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -84,6 +105,7 @@ export interface RootRouteChildren {
   FehlgeschlagenRoute: typeof FehlgeschlagenRoute
   NamenRoute: typeof NamenRoute
   PrueflisteRoute: typeof PrueflisteRoute
+  ShazamRoute: typeof ShazamRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -123,6 +145,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrueflisteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/shazam': {
+      id: '/shazam'
+      path: '/shazam'
+      fullPath: '/shazam'
+      preLoaderRoute: typeof ShazamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -132,6 +161,7 @@ const rootRouteChildren: RootRouteChildren = {
   FehlgeschlagenRoute: FehlgeschlagenRoute,
   NamenRoute: NamenRoute,
   PrueflisteRoute: PrueflisteRoute,
+  ShazamRoute: ShazamRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

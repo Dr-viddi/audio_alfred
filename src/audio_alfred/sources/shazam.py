@@ -11,10 +11,12 @@ import csv
 import hashlib
 import io
 import logging
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 from ..models import Source, Track
+from ..text import dedup_key, fold
 
 log = logging.getLogger(__name__)
 
@@ -114,6 +116,31 @@ def parse_csv(text: str, file_label: str = "") -> list[Track]:
     return tracks
 
 
+@dataclass
+class ShazamSong:
+    """Ein Song mit allen Malen, die er erkannt wurde."""
+
+    track: Track  # added_at = zuletzt erkannt
+    count: int
+
+
+def group_songs(tracks: list[Track]) -> list[ShazamSong]:
+    """Mehrfach erkannte Songs zusammenfassen, zuletzt erkannte zuerst."""
+    songs: dict[str, ShazamSong] = {}
+    for track in tracks:
+        key = dedup_key(track.artist, track.title) or f"|{fold(track.title or '')}"
+        song = songs.get(key)
+        if song is None:
+            # Die ID hängt nur am Song: Ein neuer Export bringt nichts doppelt.
+            songs[key] = ShazamSong(replace(track, source_id=f"song:{key}"), 1)
+            continue
+        song.count += 1
+        if track.added_at and (song.track.added_at is None or track.added_at > song.track.added_at):
+            song.track.added_at = track.added_at
+    oldest = datetime.min.replace(tzinfo=UTC)
+    return sorted(songs.values(), key=lambda s: s.track.added_at or oldest, reverse=True)
+
+
 def import_dir(directory: Path) -> tuple[list[Track], list[str]]:
     """Alle CSV-Dateien eines Ordners. Gibt (Songs, Fehlermeldungen) zurück."""
     if not directory.exists():
@@ -125,4 +152,4 @@ def import_dir(directory: Path) -> tuple[list[Track], list[str]]:
             tracks.extend(parse_csv(decode(path.read_bytes()), path.name))
         except (ShazamError, csv.Error) as e:
             errors.append(f"{path.name}: {e}")
-    return tracks, errors
+    return [song.track for song in group_songs(tracks)], errors

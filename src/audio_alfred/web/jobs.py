@@ -8,13 +8,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Literal
 
+from ..catalog import LookupFn
 from ..config import Config
 from ..db import Candidate, Database, TrackRow
 from ..downloader import Event, Outcome, Summary
 from ..lock import sync_lock
 from ..matcher import MatchOutcome, MatchSummary, SearchFn
 from ..models import SOURCE_LABELS
-from ..names import LookupFn, NamesSummary
+from ..names import NamesSummary
 from ..pipeline import load_songs
 from ..sync import run_sync
 

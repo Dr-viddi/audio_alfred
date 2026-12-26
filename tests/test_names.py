@@ -9,6 +9,7 @@ import pytest
 import requests
 
 from audio_alfred import library
+from audio_alfred.catalog import CatalogHit
 from audio_alfred.db import AddResult, Database
 from audio_alfred.library import RenameError, rename_song
 from audio_alfred.models import Source, Status, Track
@@ -31,8 +32,8 @@ CATALOG = [
 def catalog_lookup(query: str):
     if query.startswith('track:"'):
         wanted = fold(query[7:-1])
-        return [(a, t) for a, t in CATALOG if wanted in fold(t)]
-    return [(a, t) for a, t in CATALOG if all(w in f"{fold(a)} {fold(t)}".split() for w in fold(query).split())]
+        return [CatalogHit(a, t) for a, t in CATALOG if wanted in fold(t)]
+    return [CatalogHit(a, t) for a, t in CATALOG if all(w in f"{fold(a)} {fold(t)}".split() for w in fold(query).split())]
 
 
 def suggestion(video_title: str, known=()):

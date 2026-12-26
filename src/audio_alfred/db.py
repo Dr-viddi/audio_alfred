@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 
+from .catalog import CatalogHit
 from .failures import is_unavailable
 from .models import Source, Status, Track
 from .text import dedup_key, dedup_keys
@@ -189,6 +191,17 @@ class Database:
     def begin(self) -> None:
         self.conn.execute("BEGIN")
 
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Viele Änderungen auf einmal speichern. Bei einem Fehler wird keine davon übernommen."""
+        self.begin()
+        try:
+            yield
+        except BaseException:
+            self.rollback()
+            raise
+        self.conn.execute("COMMIT")
+
     def rollback(self) -> None:
         self.conn.execute("ROLLBACK")
 
@@ -351,6 +364,29 @@ class Database:
             (Status.FAILED,),
         )
         return [TrackRow(**dict(r)) for r in rows if wanted is None or r["source"] in wanted]
+
+    def add_catalog_info(self, track_id: int, hit: CatalogHit) -> bool:
+        """Fehlende Songinfos ergänzen. True, wenn wir diese Aufnahme schon haben (Duplikat)."""
+        other = self.conn.execute(
+            "SELECT id FROM tracks WHERE deezer_id = ? AND id != ? AND status IN (?, ?) ORDER BY id LIMIT 1",
+            (hit.deezer_id, track_id, Status.NEW, Status.DOWNLOADED),
+        ).fetchone()
+        if other:
+            self.mark_duplicate(track_id, other["id"])
+            return True
+        self.conn.execute(
+            "UPDATE tracks SET album = COALESCE(album, ?), duration = COALESCE(duration, ?), "
+            "cover_url = COALESCE(cover_url, ?), deezer_id = COALESCE(deezer_id, ?) WHERE id = ?",
+            (hit.album, hit.duration, hit.cover_url, hit.deezer_id, track_id),
+        )
+        return False
+
+    def all_dedup_keys(self) -> set[str]:
+        """Alle Songs, die wir haben oder noch laden wollen."""
+        rows = self.conn.execute(
+            "SELECT DISTINCT dedup_key FROM tracks WHERE dedup_key IS NOT NULL AND status != ?", (Status.SKIPPED,)
+        )
+        return {r["dedup_key"] for r in rows}
 
     def dead_video_ids(self) -> set[str]:
         return {r["youtube_id"] for r in self.conn.execute("SELECT youtube_id FROM dead_videos")}

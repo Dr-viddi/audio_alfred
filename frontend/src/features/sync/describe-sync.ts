@@ -7,10 +7,24 @@ interface SyncDescription {
   detail: string;
   /** Where the current song and its music come from. */
   origin?: string;
+  /** Songs are handled in batches; this tells how many come after the current one. */
+  remaining?: string;
 }
 
 /** What the sync panel says. */
 export function describeSync(status: SyncStatus): SyncDescription {
+  const later = status.waiting - (status.total - status.index + 1);
+  const isWorking = status.state === "matching" || status.state === "downloading";
+  return {
+    ...describeStep(status),
+    remaining:
+      isWorking && later > 0
+        ? `Danach ${later === 1 ? "wartet" : "warten"} noch ${formatSongs(later)}.`
+        : undefined,
+  };
+}
+
+function describeStep(status: SyncStatus): SyncDescription {
   const position = `${formatNumber(status.index)} von ${formatNumber(status.total)}`;
   const source = status.current_source;
   const list = source && SOURCE_ORIGINS[source];

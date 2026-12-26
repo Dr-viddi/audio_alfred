@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { getSettingsOptions } from "@/api/generated/@tanstack/react-query.gen";
 import { QueryError } from "@/components/query-error";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SettingsForm } from "./settings-form";
+import { SettingsRow } from "./settings-row";
 import { SetupCheck } from "./setup-check";
-import { ShazamImport } from "./shazam-import";
 import { TelegramSettings } from "./telegram-settings";
 
 export function SettingsPage() {
@@ -22,7 +24,15 @@ export function SettingsPage() {
           <SettingsForm settings={settings} />
           <div className="divide-y border-y">
             <TelegramSettings telegram={settings.telegram} />
-            <ShazamImport />
+            <SettingsRow
+              title="Shazam-Verlauf"
+              description="Übernimmt ältere Songs aus einem CSV-Export von Shazam. Du suchst vorher aus, welche."
+              action={
+                <Button variant="outline" asChild>
+                  <Link to="/shazam">Importieren</Link>
+                </Button>
+              }
+            />
             <SetupCheck />
           </div>
         </div>

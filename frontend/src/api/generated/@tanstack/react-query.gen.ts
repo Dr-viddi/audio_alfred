@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { checkSetup, chooseReviewCandidate, finishTelegramLogin, getSettings, getSongAudio, getSongCover, getSyncStatus, importShazamHistory, keepSongName, listFailedSongs, listNameSuggestions, listReview, listSongs, openMusicFolder, type Options, requestTelegramCode, retryFailedSongs, searchReviewCandidates, skipReviewItem, startSync, stopSync, updateSettings, updateSong } from '../sdk.gen';
-import type { CheckSetupData, CheckSetupResponse, ChooseReviewCandidateData, ChooseReviewCandidateError, ChooseReviewCandidateResponse, FinishTelegramLoginData, FinishTelegramLoginError, FinishTelegramLoginResponse, GetSettingsData, GetSettingsResponse, GetSongAudioData, GetSongAudioError, GetSongCoverData, GetSongCoverError, GetSyncStatusData, GetSyncStatusResponse, ImportShazamHistoryData, ImportShazamHistoryError, ImportShazamHistoryResponse, KeepSongNameData, KeepSongNameError, KeepSongNameResponse, ListFailedSongsData, ListFailedSongsResponse, ListNameSuggestionsData, ListNameSuggestionsResponse, ListReviewData, ListReviewResponse, ListSongsData, ListSongsResponse, OpenMusicFolderData, OpenMusicFolderError, OpenMusicFolderResponse, RequestTelegramCodeData, RequestTelegramCodeError, RequestTelegramCodeResponse, RetryFailedSongsData, RetryFailedSongsResponse, SearchReviewCandidatesData, SearchReviewCandidatesError, SearchReviewCandidatesResponse, SkipReviewItemData, SkipReviewItemError, SkipReviewItemResponse, StartSyncData, StartSyncResponse, StopSyncData, StopSyncResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse, UpdateSongData, UpdateSongError, UpdateSongResponse } from '../types.gen';
+import { checkSetup, chooseReviewCandidate, finishTelegramLogin, getSettings, getSongAudio, getSongCover, getSyncStatus, importShazamSongs, keepSongName, listFailedSongs, listNameSuggestions, listReview, listSongs, openMusicFolder, type Options, previewShazamExport, requestTelegramCode, retryFailedSongs, searchReviewCandidates, skipReviewItem, startSync, stopSync, updateSettings, updateSong } from '../sdk.gen';
+import type { CheckSetupData, CheckSetupResponse, ChooseReviewCandidateData, ChooseReviewCandidateError, ChooseReviewCandidateResponse, FinishTelegramLoginData, FinishTelegramLoginError, FinishTelegramLoginResponse, GetSettingsData, GetSettingsResponse, GetSongAudioData, GetSongAudioError, GetSongCoverData, GetSongCoverError, GetSyncStatusData, GetSyncStatusResponse, ImportShazamSongsData, ImportShazamSongsError, ImportShazamSongsResponse, KeepSongNameData, KeepSongNameError, KeepSongNameResponse, ListFailedSongsData, ListFailedSongsResponse, ListNameSuggestionsData, ListNameSuggestionsResponse, ListReviewData, ListReviewResponse, ListSongsData, ListSongsResponse, OpenMusicFolderData, OpenMusicFolderError, OpenMusicFolderResponse, PreviewShazamExportData, PreviewShazamExportError, PreviewShazamExportResponse, RequestTelegramCodeData, RequestTelegramCodeError, RequestTelegramCodeResponse, RetryFailedSongsData, RetryFailedSongsResponse, SearchReviewCandidatesData, SearchReviewCandidatesError, SearchReviewCandidatesResponse, SkipReviewItemData, SkipReviewItemError, SkipReviewItemResponse, StartSyncData, StartSyncResponse, StopSyncData, StopSyncResponse, UpdateSettingsData, UpdateSettingsError, UpdateSettingsResponse, UpdateSongData, UpdateSongError, UpdateSongResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -382,14 +382,33 @@ export const checkSetupOptions = (options?: Options<CheckSetupData>) => queryOpt
 });
 
 /**
- * Import Shazam History
+ * Preview Shazam Export
  *
- * CSV-Export übernehmen. Erfasst werden die Songs beim nächsten Sync.
+ * Was in einem CSV-Export steckt. Gespeichert wird dabei nichts.
  */
-export const importShazamHistoryMutation = (options?: Partial<Options<ImportShazamHistoryData>>): UseMutationOptions<ImportShazamHistoryResponse, ImportShazamHistoryError, Options<ImportShazamHistoryData>> => {
-    const mutationOptions: UseMutationOptions<ImportShazamHistoryResponse, ImportShazamHistoryError, Options<ImportShazamHistoryData>> = {
+export const previewShazamExportMutation = (options?: Partial<Options<PreviewShazamExportData>>): UseMutationOptions<PreviewShazamExportResponse, PreviewShazamExportError, Options<PreviewShazamExportData>> => {
+    const mutationOptions: UseMutationOptions<PreviewShazamExportResponse, PreviewShazamExportError, Options<PreviewShazamExportData>> = {
         mutationFn: async (fnOptions) => {
-            const { data } = await importShazamHistory({
+            const { data } = await previewShazamExport({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        }
+    };
+    return mutationOptions;
+};
+
+/**
+ * Import Shazam Songs
+ *
+ * Ausgewählte Songs vormerken. Geladen werden sie beim nächsten Sync.
+ */
+export const importShazamSongsMutation = (options?: Partial<Options<ImportShazamSongsData>>): UseMutationOptions<ImportShazamSongsResponse, ImportShazamSongsError, Options<ImportShazamSongsData>> => {
+    const mutationOptions: UseMutationOptions<ImportShazamSongsResponse, ImportShazamSongsError, Options<ImportShazamSongsData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await importShazamSongs({
                 ...options,
                 ...fnOptions,
                 throwOnError: true

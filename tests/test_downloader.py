@@ -465,7 +465,7 @@ def test_cli_sync_downloads(tmp_path, youtube, monkeypatch, capsys):
     assert cli.main([*args, "--limit", "1"]) == 0
     out = capsys.readouterr().out
     assert f"[1/1] A - {ID_A} … OK (opus" in out and "1 geladen" in out
-    assert "[1/1] X - Y … ? unsicher" in out and "1 Songs warten auf deine Entscheidung" in out
+    assert "Suche" not in out  # ein Song war schon bereit, mehr erlaubt das Limit nicht
 
     assert cli.main(args) == 0  # nicht mehr verfügbar: kein Ersatz gefunden, also entscheidest du
     out = capsys.readouterr().out

@@ -619,16 +619,69 @@
         }
       }
     },
-    "/api/shazam": {
+    "/api/shazam/preview": {
       "post": {
-        "summary": "Import Shazam History",
-        "description": "CSV-Export übernehmen. Erfasst werden die Songs beim nächsten Sync.",
-        "operationId": "import_shazam_history",
+        "summary": "Preview Shazam Export",
+        "description": "Was in einem CSV-Export steckt. Gespeichert wird dabei nichts.",
+        "operationId": "preview_shazam_export",
         "requestBody": {
           "content": {
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/Body_import_shazam_history"
+                "$ref": "#/components/schemas/Body_preview_shazam_export"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ShazamSong"
+                  },
+                  "type": "array",
+                  "title": "Response Preview Shazam Export"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorMessage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/shazam/import": {
+      "post": {
+        "summary": "Import Shazam Songs",
+        "description": "Ausgewählte Songs vormerken. Geladen werden sie beim nächsten Sync.",
+        "operationId": "import_shazam_songs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShazamSelection"
               }
             }
           },
@@ -641,16 +694,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ShazamImport"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorMessage"
                 }
               }
             }
@@ -767,7 +810,7 @@
   },
   "components": {
     "schemas": {
-      "Body_import_shazam_history": {
+      "Body_preview_shazam_export": {
         "properties": {
           "file": {
             "type": "string",
@@ -780,7 +823,7 @@
         "required": [
           "file"
         ],
-        "title": "Body_import_shazam_history"
+        "title": "Body_preview_shazam_export"
       },
       "Check": {
         "properties": {
@@ -1217,6 +1260,79 @@
           "songs"
         ],
         "title": "ShazamImport"
+      },
+      "ShazamSelection": {
+        "properties": {
+          "songs": {
+            "items": {
+              "$ref": "#/components/schemas/ShazamSong"
+            },
+            "type": "array",
+            "title": "Songs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "songs"
+        ],
+        "title": "ShazamSelection"
+      },
+      "ShazamSong": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Id"
+          },
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Title"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Count"
+          },
+          "last_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last At"
+          },
+          "known": {
+            "type": "boolean",
+            "title": "Known"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "artist",
+          "title",
+          "count",
+          "last_at",
+          "known"
+        ],
+        "title": "ShazamSong",
+        "description": "Ein Song aus dem Shazam-Export, mehrfach erkannte zusammengefasst."
       },
       "Song": {
         "properties": {

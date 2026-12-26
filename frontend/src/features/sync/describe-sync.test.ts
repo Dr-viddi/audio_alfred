@@ -32,7 +32,7 @@ it("shows position and current song while downloading", () => {
     current: "LEA - Leiser",
     current_source: "deezer",
   };
-  expect(describeSync(running)).toEqual({
+  expect(describeSync(running)).toMatchObject({
     title: "Song 3 von 1.200 wird geladen",
     detail: "LEA - Leiser",
     origin: "Aus deinen Deezer-Favoriten, die Musik kommt von YouTube.",
@@ -48,4 +48,11 @@ it("explains why a song is searched", () => {
   expect(describeSync({ ...searching, current_source: "youtube" }).origin).toContain(
     "sucht Ersatz",
   );
+});
+
+it("tells how many songs come after the current batch", () => {
+  const batch: SyncStatus = { ...idle, state: "matching", index: 10, total: 50, waiting: 541 };
+  expect(describeSync(batch).remaining).toBe("Danach warten noch 500 Songs.");
+  expect(describeSync({ ...batch, waiting: 41 }).remaining).toBeUndefined();
+  expect(describeSync({ ...idle, waiting: 500 }).remaining).toBeUndefined();
 });

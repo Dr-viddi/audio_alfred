@@ -6,13 +6,13 @@ test("lists songs and filters by text and source", async ({ page }) => {
   await expect(list.getByRole("listitem")).toHaveCount(3);
 
   await page.getByRole("searchbox", { name: "Songs durchsuchen" }).fill("muller");
-  await expect(list.getByRole("listitem")).toHaveText(/Zweiter Song/);
+  await expect(list.getByRole("listitem")).toHaveText([/Zweiter Song/]);
   await expect(page).toHaveURL(/q=muller/);
 
   await page.getByRole("radio", { name: "Später ansehen" }).click();
   await expect(page.getByText("Kein Song passt dazu")).toBeVisible();
   await page.getByRole("searchbox", { name: "Songs durchsuchen" }).clear();
-  await expect(list.getByRole("listitem")).toHaveText(/Erster Song/);
+  await expect(list.getByRole("listitem")).toHaveText([/Erster Song/]);
 
   // The filter survives a reload because it lives in the URL.
   await page.reload();

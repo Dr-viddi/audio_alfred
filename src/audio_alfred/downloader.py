@@ -16,18 +16,21 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from pathlib import Path
 
 import requests
 from mutagen import MutagenError
 
+from .catalog import CatalogHit, LookupFn
 from .config import Config
 from .db import Database, TrackRow
 from .failures import is_blocked, is_unavailable, needs_login
+from .matcher import find_in_catalog
 from .naming import file_stem
 from .net import TIMEOUT, make_session
+from .sources.deezer import DeezerError
 from .sources.youtube import error_text, ydl_auth_options
 from .tagger import AUDIO_SUFFIXES, SongInfo, read_video_id, write_tags
 from .text import (
@@ -268,10 +271,17 @@ def ensure_ready(music_dir: Path) -> None:
 
 
 class Downloader:
-    def __init__(self, cfg: Config, db: Database, sleep: Callable[[float], None] = time.sleep):
+    def __init__(
+        self,
+        cfg: Config,
+        db: Database,
+        sleep: Callable[[float], None] = time.sleep,
+        lookup: LookupFn | None = None,
+    ):
         self.cfg = cfg
         self.db = db
         self.sleep = sleep
+        self.lookup = lookup
         self.session = make_session()
         self.tmp = ""
         self.workdir = Path()  # für jeden Song ein eigener, leerer Ordner in tmp
@@ -377,10 +387,12 @@ class Downloader:
         duplicate_of: int | None = None
         existing: Path | None = None
         duration: int | None = None
+        catalog: CatalogHit | None = None
+        looked_up = False
 
         def accept(info: dict) -> str | None:
             """Mit den genauen Songinfos noch einmal prüfen, ob wir den Song schon haben."""
-            nonlocal song, square, duplicate_of, existing, duration
+            nonlocal song, square, duplicate_of, existing, duration, catalog, looked_up
             if info.get("is_live") or info.get("live_status") in ("is_live", "is_upcoming"):
                 raise FetchError("Livestream, noch nicht als Aufnahme verfügbar")
             square = is_art_track(info)
@@ -398,6 +410,11 @@ class Downloader:
             if found and str(found) not in self.db.known_files():
                 existing = found  # z. B. von dir selbst abgelegt: nicht noch einmal laden
                 return "schon vorhanden"
+            if certain and song.album is None and not looked_up:
+                looked_up = True  # yt-dlp fragt manchmal zweimal
+                catalog = self._catalog_info(song, duration)
+            if catalog and song.album is None:
+                song = replace(song, album=catalog.album)
             return None
 
         audio = self._fetch(row.youtube_id, accept)
@@ -413,19 +430,30 @@ class Downloader:
             raise FetchError("YouTube hat keine Audiospur geliefert")
 
         url = f"https://www.youtube.com/watch?v={row.youtube_id}"
-        cover = self._album_cover(row) or make_cover(self.workdir, square)
+        cover_url = row.cover_url or (catalog.cover_url if catalog else None)
+        cover = self._album_cover(cover_url) or make_cover(self.workdir, square)
         write_tags(audio, song, url, cover)
         target = self._target(row, song, audio.suffix)
         move_into(audio, target)
         self.db.mark_downloaded(row.id, target, song.artist, song.title, song.album, duration=duration)
         return Outcome.DOWNLOADED, target
 
-    def _album_cover(self, row: TrackRow) -> bytes | None:
-        """Das echte Albumcover von Deezer, wenn bekannt."""
-        if not row.cover_url:
+    def _catalog_info(self, song: SongInfo, duration: int | None) -> CatalogHit | None:
+        """Album und Cover, wenn der Deezer-Katalog genau diese Aufnahme kennt."""
+        if not (self.lookup and song.artist and song.title and duration):
             return None
         try:
-            resp = self.session.get(row.cover_url, timeout=TIMEOUT)
+            return find_in_catalog(self.lookup, song.artist, song.title, duration)
+        except (requests.RequestException, DeezerError, ValueError) as e:
+            log.info("Kein Album für %s: %s", song.title, e)
+            return None
+
+    def _album_cover(self, url: str | None) -> bytes | None:
+        """Das echte Albumcover von Deezer, wenn bekannt."""
+        if not url:
+            return None
+        try:
+            resp = self.session.get(url, timeout=TIMEOUT)
             resp.raise_for_status()
         except requests.RequestException as e:
             log.info("Cover von Deezer nicht ladbar: %s", e)

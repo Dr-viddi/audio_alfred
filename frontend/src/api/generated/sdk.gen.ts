@@ -2,7 +2,7 @@
 
 import { type Client, type ClientMeta, formDataBodySerializer, type Options as Options2, type RequestResult, type TDataShape } from './client';
 import { client } from './client.gen';
-import type { CheckSetupData, CheckSetupResponses, ChooseReviewCandidateData, ChooseReviewCandidateErrors, ChooseReviewCandidateResponses, FinishTelegramLoginData, FinishTelegramLoginErrors, FinishTelegramLoginResponses, GetSettingsData, GetSettingsResponses, GetSongAudioData, GetSongAudioErrors, GetSongAudioResponses, GetSongCoverData, GetSongCoverErrors, GetSongCoverResponses, GetSyncStatusData, GetSyncStatusResponses, ImportShazamHistoryData, ImportShazamHistoryErrors, ImportShazamHistoryResponses, KeepSongNameData, KeepSongNameErrors, KeepSongNameResponses, ListFailedSongsData, ListFailedSongsResponses, ListNameSuggestionsData, ListNameSuggestionsResponses, ListReviewData, ListReviewResponses, ListSongsData, ListSongsResponses, OpenMusicFolderData, OpenMusicFolderErrors, OpenMusicFolderResponses, RequestTelegramCodeData, RequestTelegramCodeErrors, RequestTelegramCodeResponses, RetryFailedSongsData, RetryFailedSongsResponses, SearchReviewCandidatesData, SearchReviewCandidatesErrors, SearchReviewCandidatesResponses, SkipReviewItemData, SkipReviewItemErrors, SkipReviewItemResponses, StartSyncData, StartSyncResponses, StopSyncData, StopSyncResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses, UpdateSongData, UpdateSongErrors, UpdateSongResponses } from './types.gen';
+import type { CheckSetupData, CheckSetupResponses, ChooseReviewCandidateData, ChooseReviewCandidateErrors, ChooseReviewCandidateResponses, FinishTelegramLoginData, FinishTelegramLoginErrors, FinishTelegramLoginResponses, GetSettingsData, GetSettingsResponses, GetSongAudioData, GetSongAudioErrors, GetSongAudioResponses, GetSongCoverData, GetSongCoverErrors, GetSongCoverResponses, GetSyncStatusData, GetSyncStatusResponses, ImportShazamSongsData, ImportShazamSongsErrors, ImportShazamSongsResponses, KeepSongNameData, KeepSongNameErrors, KeepSongNameResponses, ListFailedSongsData, ListFailedSongsResponses, ListNameSuggestionsData, ListNameSuggestionsResponses, ListReviewData, ListReviewResponses, ListSongsData, ListSongsResponses, OpenMusicFolderData, OpenMusicFolderErrors, OpenMusicFolderResponses, PreviewShazamExportData, PreviewShazamExportErrors, PreviewShazamExportResponses, RequestTelegramCodeData, RequestTelegramCodeErrors, RequestTelegramCodeResponses, RetryFailedSongsData, RetryFailedSongsResponses, SearchReviewCandidatesData, SearchReviewCandidatesErrors, SearchReviewCandidatesResponses, SkipReviewItemData, SkipReviewItemErrors, SkipReviewItemResponses, StartSyncData, StartSyncResponses, StopSyncData, StopSyncResponses, UpdateSettingsData, UpdateSettingsErrors, UpdateSettingsResponses, UpdateSongData, UpdateSongErrors, UpdateSongResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -152,16 +152,30 @@ export const updateSettings = <ThrowOnError extends boolean = false>(options: Op
 export const checkSetup = <ThrowOnError extends boolean = false>(options?: Options<CheckSetupData, ThrowOnError>): RequestResult<CheckSetupResponses, unknown, ThrowOnError> => (options?.client ?? client).get<CheckSetupResponses, unknown, ThrowOnError>({ url: '/api/checks', ...options });
 
 /**
- * Import Shazam History
+ * Preview Shazam Export
  *
- * CSV-Export übernehmen. Erfasst werden die Songs beim nächsten Sync.
+ * Was in einem CSV-Export steckt. Gespeichert wird dabei nichts.
  */
-export const importShazamHistory = <ThrowOnError extends boolean = false>(options: Options<ImportShazamHistoryData, ThrowOnError>): RequestResult<ImportShazamHistoryResponses, ImportShazamHistoryErrors, ThrowOnError> => (options.client ?? client).post<ImportShazamHistoryResponses, ImportShazamHistoryErrors, ThrowOnError>({
+export const previewShazamExport = <ThrowOnError extends boolean = false>(options: Options<PreviewShazamExportData, ThrowOnError>): RequestResult<PreviewShazamExportResponses, PreviewShazamExportErrors, ThrowOnError> => (options.client ?? client).post<PreviewShazamExportResponses, PreviewShazamExportErrors, ThrowOnError>({
     ...formDataBodySerializer,
-    url: '/api/shazam',
+    url: '/api/shazam/preview',
     ...options,
     headers: {
         'Content-Type': null,
+        ...options.headers
+    }
+});
+
+/**
+ * Import Shazam Songs
+ *
+ * Ausgewählte Songs vormerken. Geladen werden sie beim nächsten Sync.
+ */
+export const importShazamSongs = <ThrowOnError extends boolean = false>(options: Options<ImportShazamSongsData, ThrowOnError>): RequestResult<ImportShazamSongsResponses, ImportShazamSongsErrors, ThrowOnError> => (options.client ?? client).post<ImportShazamSongsResponses, ImportShazamSongsErrors, ThrowOnError>({
+    url: '/api/shazam/import',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
         ...options.headers
     }
 });
