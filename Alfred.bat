@@ -3,4 +3,6 @@ REM Doppelklick: grafische Oberflaeche oeffnen. Zum Beenden dieses Fenster schli
 title Alfred
 cd /d "%~dp0"
 uv run alfred gui
-if errorlevel 1 pause
+echo.
+echo Alfred ist beendet. Steht oben ein Fehler, hilft ein Screenshot davon.
+pause
