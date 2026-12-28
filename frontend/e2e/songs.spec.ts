@@ -51,10 +51,19 @@ test.describe("with failing requests", () => {
     );
     await page.goto("/");
     const alert = page.getByRole("alert").filter({ hasText: "Deine Songs sind nicht abrufbar" });
-    await expect(alert).toContainText("Läuft das Alfred-Fenster noch?");
+    await expect(alert).toContainText("Alfred läuft nicht. Starte Alfred.bat");
     online = true;
     await alert.getByRole("button", { name: "Noch einmal versuchen" }).click();
     await expect(page.getByText("Erster Song")).toBeVisible();
+  });
+
+  test("points to the window after an internal error", async ({ page, api }) => {
+    api.on("GET /api/songs", (route) =>
+      route.fulfill({ status: 500, contentType: "text/plain", body: "Internal Server Error" }),
+    );
+    await page.goto("/");
+    const alert = page.getByRole("alert").filter({ hasText: "Deine Songs sind nicht abrufbar" });
+    await expect(alert).toContainText("Die Einzelheiten stehen im schwarzen Alfred-Fenster.");
   });
 
   test("says when a file is missing", async ({ page, api }) => {

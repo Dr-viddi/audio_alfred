@@ -15,7 +15,11 @@ export function errorMessage(error: unknown): string {
   if (validation.success) {
     return `Ungültige Eingabe: ${validation.data.detail.map((d) => d.msg).join(", ")}`;
   }
-  return "Alfred antwortet nicht. Läuft das Alfred-Fenster noch?";
+  // fetch only rejects with a TypeError, and only when it gets no answer at all.
+  if (error instanceof TypeError) {
+    return "Alfred läuft nicht. Starte Alfred.bat und lass das schwarze Fenster offen.";
+  }
+  return "In Alfred ist ein Fehler aufgetreten. Die Einzelheiten stehen im schwarzen Alfred-Fenster.";
 }
 
 export const songAudioUrl = (id: number) => `/api/songs/${id}/audio`;

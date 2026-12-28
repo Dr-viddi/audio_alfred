@@ -6,5 +6,10 @@ it("shows the message from the backend", () => {
   expect(errorMessage({ detail: [{ msg: "zu kurz", loc: ["x"] }] })).toBe(
     "Ungültige Eingabe: zu kurz",
   );
-  expect(errorMessage(new TypeError("Failed to fetch"))).toContain("Alfred antwortet nicht");
+});
+
+it("tells a closed Alfred from an error inside it", () => {
+  expect(errorMessage(new TypeError("Failed to fetch"))).toContain("Alfred läuft nicht");
+  expect(errorMessage("Internal Server Error")).toContain("ist ein Fehler aufgetreten");
+  expect(errorMessage({})).toContain("ist ein Fehler aufgetreten");
 });

@@ -49,9 +49,11 @@ def run(config_path: Path, port: int = DEFAULT_PORT, open_browser: bool = True) 
         print("config.toml wurde neu angelegt.")
 
     cfg = load_config(config_path)
-    db = Database(cfg.db_path)
+    db = Database(cfg.db_path)  # stellt eine ältere Datenbank um, bevor Anfragen kommen
     try:
         check_files(db, cfg.music_dir)
+    except Exception as e:  # z. B. ein Laufwerk mit Lesefehlern: kein Grund, nicht zu starten
+        print(f"Die Musikdateien ließen sich nicht prüfen: {e}")
     finally:
         db.close()
 
